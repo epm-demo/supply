@@ -86,6 +86,10 @@ public final class MessageBus {
                 && "0".equals(attributes.get(QueueAttributeName.APPROXIMATE_NUMBER_OF_MESSAGES_NOT_VISIBLE));
     }
 
+    public void purge(String queueName) {
+        sqsClient.purgeQueue(request -> request.queueUrl(queueUrls.get(queueName)));
+    }
+
     public void drainAll() {
         queueUrls.keySet().forEach(this::receiveAll);
     }

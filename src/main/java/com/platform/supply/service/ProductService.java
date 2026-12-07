@@ -5,7 +5,7 @@ import com.platform.supply.domain.Product;
 import com.platform.supply.domain.ProductPrice;
 import com.platform.supply.domain.ProductRepository;
 import com.platform.supply.domain.ProductUnit;
-import com.platform.supply.event.OutboxWriter;
+import com.platform.supply.service.outbox.OutboxWriter;
 import com.platform.supply.service.payload.ProductChangedPayload;
 import java.math.BigDecimal;
 import java.util.List;
@@ -49,7 +49,8 @@ public class ProductService {
 
     @Transactional
     public <T> T changeActive(UUID productId, boolean active, Function<? super Product, T> view) {
-        var product = findProduct(productId);
+        var product = productRepository.findForActiveChangeById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Product", productId));
         if (product.isActive() != active) {
             product.changeActive(active);
             recordChange(product);

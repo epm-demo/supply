@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 import com.platform.supply.domain.Client;
 import com.platform.supply.domain.ClientRepository;
 import com.platform.supply.domain.PriceTypeRepository;
-import com.platform.supply.event.OutboxWriter;
+import com.platform.supply.service.outbox.OutboxWriter;
 import com.platform.supply.service.payload.ClientChangedPayload;
 import java.util.List;
 import java.util.Optional;
@@ -127,10 +127,14 @@ class ClientServiceTest {
                 .hasMessageContaining(CLIENT_ID.toString());
     }
 
+    private static Client persisted(Client client) {
+        return withId(client, CLIENT_ID);
+    }
+
     private void givenValidNewClient() {
         when(clientRepository.existsByExternalId(EXTERNAL_ID)).thenReturn(false);
         when(priceTypeRepository.existsById(PRICE_TYPE_ID)).thenReturn(true);
         when(clientRepository.save(any(Client.class)))
-                .thenAnswer(invocation -> withId(invocation.<Client>getArgument(0), CLIENT_ID));
+                .thenAnswer(invocation -> persisted(invocation.<Client>getArgument(0)));
     }
 }

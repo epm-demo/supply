@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 import com.platform.supply.domain.OrderStatus;
 import com.platform.supply.domain.PurchaseOrder;
 import com.platform.supply.domain.PurchaseOrderRepository;
-import com.platform.supply.event.OutboxWriter;
+import com.platform.supply.service.outbox.OutboxWriter;
 import com.platform.supply.service.OrderDecision.Outcome;
 import com.platform.supply.service.payload.OrderAcceptedPayload;
 import com.platform.supply.service.payload.OrderRejectedPayload;

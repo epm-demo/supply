@@ -41,7 +41,6 @@ supply:
     poll-interval: ${SUPPLY_CONSUMER_POLL_INTERVAL:1s}
     max-messages: ${SUPPLY_CONSUMER_MAX_MESSAGES:10}
     wait-time: ${SUPPLY_CONSUMER_WAIT_TIME:10s}
-    max-receives: ${SUPPLY_CONSUMER_MAX_RECEIVES:5}
 
 ---
 spring:

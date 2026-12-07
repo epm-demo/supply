@@ -2,10 +2,11 @@ package com.platform.supply.event;
 
 import static java.util.stream.Collectors.joining;
 
-import com.platform.supply.domain.PurchaseOrderRepository;
+import com.platform.supply.service.OrderPlacedRecorder;
+import com.platform.supply.service.outbox.EventEnvelope;
+import com.platform.supply.service.payload.OrderPlacedPayload;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
-import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,24 +30,30 @@ class OrderPlacedHandler {
     private final JsonMapper jsonMapper;
     private final Validator validator;
     private final OrderPlacedRecorder recorder;
-    private final PurchaseOrderRepository orderRepository;
 
     void handle(String messageBody) {
-        var order = readOrder(messageBody);
+        record(validated(toOrder(readPayload(messageBody))));
+    }
+
+    private void record(OrderPlacedPayload order) {
         try {
             recorder.record(order);
         } catch (DataIntegrityViolationException e) {
-            if (!orderRepository.existsBySourceOrderId(order.sourceOrderId())) {
+            if (!recorder.isRecorded(order.sourceOrderId())) {
                 throw e;
             }
             log.info("Source order {} was stored concurrently by another consumer", order.sourceOrderId());
         }
     }
 
-    private OrderPlacedPayload readOrder(String messageBody) {
+    private JsonNode readPayload(String messageBody) {
         var envelope = readEnvelope(messageBody);
         requireSupported(envelope);
-        return validated(toOrder(envelope.payload()));
+        var payload = envelope.payload();
+        if (payload == null || payload.isNull() || payload.isMissingNode()) {
+            throw new UnprocessableEventException("OrderPlaced event has no payload");
+        }
+        return payload;
     }
 
     private EventEnvelope<JsonNode> readEnvelope(String messageBody) {
@@ -66,9 +73,7 @@ class OrderPlacedHandler {
 
     private OrderPlacedPayload toOrder(JsonNode payload) {
         try {
-            return Optional.ofNullable(payload)
-                    .map(node -> jsonMapper.treeToValue(node, OrderPlacedPayload.class))
-                    .orElseThrow(() -> new UnprocessableEventException("OrderPlaced event has no payload"));
+            return jsonMapper.treeToValue(payload, OrderPlacedPayload.class);
         } catch (JacksonException e) {
             throw new UnprocessableEventException("OrderPlaced payload does not match the contract", e);
         }

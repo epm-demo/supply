@@ -1,4 +1,4 @@
-package com.platform.supply.event;
+package com.platform.supply.service.outbox;
 
 import com.platform.supply.domain.OutboxMessage;
 import com.platform.supply.domain.OutboxMessageRepository;

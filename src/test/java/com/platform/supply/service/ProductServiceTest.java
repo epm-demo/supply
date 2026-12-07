@@ -20,7 +20,7 @@ import com.platform.supply.domain.PriceTypeRepository;
 import com.platform.supply.domain.Product;
 import com.platform.supply.domain.ProductRepository;
 import com.platform.supply.domain.ProductUnit;
-import com.platform.supply.event.OutboxWriter;
+import com.platform.supply.service.outbox.OutboxWriter;
 import com.platform.supply.fixture.EntityFixtures;
 import com.platform.supply.service.payload.ProductChangedPayload;
 import java.math.BigDecimal;
@@ -148,7 +148,7 @@ class ProductServiceTest {
 
     @Test
     void changeActive_shouldThrowNotFound_whenProductMissing() {
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.empty());
+        when(productRepository.findForActiveChangeById(PRODUCT_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> productService.changeActive(PRODUCT_ID, false, IDENTITY_VIEW))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -157,7 +157,7 @@ class ProductServiceTest {
 
     @Test
     void changeActive_shouldDeactivateProduct_whenActiveFlagDiffers() {
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+        when(productRepository.findForActiveChangeById(PRODUCT_ID)).thenReturn(Optional.of(product));
 
         var changed = productService.changeActive(PRODUCT_ID, false, IDENTITY_VIEW);
 
@@ -166,7 +166,7 @@ class ProductServiceTest {
 
     @Test
     void changeActive_shouldAppendProductChangedWithNewFlag_whenActiveFlagDiffers() {
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+        when(productRepository.findForActiveChangeById(PRODUCT_ID)).thenReturn(Optional.of(product));
 
         productService.changeActive(PRODUCT_ID, false, IDENTITY_VIEW);
 
@@ -175,7 +175,7 @@ class ProductServiceTest {
 
     @Test
     void changeActive_shouldNotAppendEvent_whenActiveFlagUnchanged() {
-        when(productRepository.findById(PRODUCT_ID)).thenReturn(Optional.of(product));
+        when(productRepository.findForActiveChangeById(PRODUCT_ID)).thenReturn(Optional.of(product));
 
         var unchanged = productService.changeActive(PRODUCT_ID, true, IDENTITY_VIEW);
 

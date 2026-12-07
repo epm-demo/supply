@@ -1,4 +1,4 @@
-package com.platform.supply.event;
+package com.platform.supply.service.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.times;

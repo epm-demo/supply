@@ -139,6 +139,26 @@ class ProductApiIT extends IntegrationTest {
     }
 
     @Test
+    void updateProduct_shouldKeepVersion_whenActiveUnchanged() {
+        var created = body(post(newProduct("SKU-2003"), "/products"));
+
+        var updated = body(patch(Map.of("active", true), "/products/{id}", created.path("id").asString()));
+
+        assertThat(updated.path("version").asLong()).isEqualTo(created.path("version").asLong());
+        assertThat(body(get("/products/{id}", created.path("id").asString())).path("version").asLong())
+                .isEqualTo(created.path("version").asLong());
+    }
+
+    @Test
+    void updateProduct_shouldBumpVersion_whenActiveChanged() {
+        var created = body(post(newProduct("SKU-2004"), "/products"));
+
+        var updated = body(patch(Map.of("active", false), "/products/{id}", created.path("id").asString()));
+
+        assertThat(updated.path("version").asLong()).isGreaterThan(created.path("version").asLong());
+    }
+
+    @Test
     void updateProduct_shouldReturn404_whenProductMissing() {
         var result = patch(Map.of("active", false), "/products/{id}", UUID.randomUUID());
 

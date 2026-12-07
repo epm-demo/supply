@@ -3,7 +3,6 @@ package com.platform.supply.event;
 import com.platform.supply.config.ConsumerProperties;
 import com.platform.supply.config.SqsQueue;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +12,6 @@ import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.sqs.SqsClient;
 import software.amazon.awssdk.services.sqs.model.Message;
-import software.amazon.awssdk.services.sqs.model.MessageSystemAttributeName;
 
 @Slf4j
 @Component
@@ -86,25 +84,14 @@ class OrderPlacedQueueListener implements SmartLifecycle {
         return sqsClient.receiveMessage(request -> request
                         .queueUrl(queue.url())
                         .maxNumberOfMessages(properties.maxMessages())
-                        .messageSystemAttributeNames(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT)
                         .waitTimeSeconds(Math.toIntExact(properties.waitTime().toSeconds())))
                 .messages();
     }
 
     private void process(Message message) {
-        if (hasExceededMaxReceives(message)) {
-            log.error("Message {} was received more than {} times without success, discarding it", message.messageId(), properties.maxReceives());
-            delete(message);
-        } else if (isSettled(message)) {
+        if (isSettled(message)) {
             delete(message);
         }
-    }
-
-    private boolean hasExceededMaxReceives(Message message) {
-        return Optional.ofNullable(message.attributes().get(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT))
-                .map(Integer::parseInt)
-                .filter(receiveCount -> receiveCount > properties.maxReceives())
-                .isPresent();
     }
 
     private boolean isSettled(Message message) {
@@ -112,8 +99,9 @@ class OrderPlacedQueueListener implements SmartLifecycle {
             handler.handle(message.body());
             return true;
         } catch (UnprocessableEventException e) {
-            log.warn("Discarding message {}: {}", message.messageId(), e.getMessage());
-            return true;
+            log.error("Message {} cannot be processed and is left for the dead-letter queue: {}",
+                    message.messageId(), e.getMessage());
+            return false;
         } catch (RuntimeException e) {
             log.error("Message {} failed and is left for redelivery", message.messageId(), e);
             return false;

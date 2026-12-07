@@ -3,7 +3,7 @@ package com.platform.supply.service;
 import com.platform.supply.domain.Client;
 import com.platform.supply.domain.ClientRepository;
 import com.platform.supply.domain.PriceTypeRepository;
-import com.platform.supply.event.OutboxWriter;
+import com.platform.supply.service.outbox.OutboxWriter;
 import com.platform.supply.service.payload.ClientChangedPayload;
 import java.util.List;
 import java.util.UUID;

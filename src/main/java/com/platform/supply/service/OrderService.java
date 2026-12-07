@@ -2,7 +2,7 @@ package com.platform.supply.service;
 
 import com.platform.supply.domain.PurchaseOrder;
 import com.platform.supply.domain.PurchaseOrderRepository;
-import com.platform.supply.event.OutboxWriter;
+import com.platform.supply.service.outbox.OutboxWriter;
 import com.platform.supply.service.payload.OrderAcceptedPayload;
 import com.platform.supply.service.payload.OrderRejectedPayload;
 import java.util.List;

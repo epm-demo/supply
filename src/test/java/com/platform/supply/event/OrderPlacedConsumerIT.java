@@ -6,6 +6,8 @@ import static org.awaitility.Awaitility.await;
 import com.platform.supply.support.IntegrationTest;
 import com.platform.supply.support.MessageBus;
 import java.util.UUID;
+import org.awaitility.core.ConditionTimeoutException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -22,6 +24,15 @@ class OrderPlacedConsumerIT extends IntegrationTest {
     void seedReferences() {
         clientId = database.insertClient("CL-200", database.insertPriceType("PT-RETAIL"));
         productId = database.insertProduct("SKU-200");
+    }
+
+    @AfterEach
+    void purgeUnsettledMessages() {
+        try {
+            awaitSupplyQueueDrained();
+        } catch (ConditionTimeoutException e) {
+            bus.purge(MessageBus.SUPPLY_QUEUE);
+        }
     }
 
     @Test
@@ -99,17 +110,6 @@ class OrderPlacedConsumerIT extends IntegrationTest {
         var payload = awaitSingleRejection().path("payload");
         assertThat(payload.path("clientId").asString()).isEqualTo(unknownClientId.toString());
         assertThat(payload.path("reason").asString()).contains(unknownClientId.toString());
-    }
-
-    @Test
-    void consume_shouldDiscardMessage_whenEnvelopeVersionUnsupported() {
-        var event = orderPlaced("SF-2026-000324", clientId, productId).replace("\"version\":1", "\"version\":2");
-
-        bus.publish(ORDER_PLACED, event);
-
-        awaitSupplyQueueDrained();
-        assertThat(database.countRows("purchase_order")).isZero();
-        assertThat(database.outboxRows()).isEmpty();
     }
 
     private JsonNode awaitSingleOrder() {

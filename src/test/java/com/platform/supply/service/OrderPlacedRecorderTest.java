@@ -1,4 +1,4 @@
-package com.platform.supply.event;
+package com.platform.supply.service;
 
 import static com.platform.supply.fixture.EntityFixtures.persistedProduct;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,6 +17,8 @@ import com.platform.supply.domain.Product;
 import com.platform.supply.domain.ProductRepository;
 import com.platform.supply.domain.PurchaseOrder;
 import com.platform.supply.domain.PurchaseOrderRepository;
+import com.platform.supply.service.outbox.OutboxWriter;
+import com.platform.supply.service.payload.OrderPlacedPayload;
 import com.platform.supply.service.payload.OrderRejectedPayload;
 import java.math.BigDecimal;
 import java.util.Arrays;

@@ -5,9 +5,9 @@ The Supply service: CRUD for products, units, price types, prices, clients and o
 ## Layout (`com.platform.supply`)
 
 - `api` - controllers implementing the generated interfaces, mappers, `ApiExceptionHandler`. Generated interfaces and `*Dto` models land in `build/generated/openapi`.
-- `service` - transactional use cases; `service.payload` holds the published event payloads.
+- `service` - transactional use cases; `service.payload` holds the published event payloads, `service.outbox` the outbox writer and `EventEnvelope`.
 - `domain` - JPA entities and Spring Data repositories.
-- `event` - outbox writer and publisher, `OrderPlaced` queue listener and handler.
+- `event` - outbox publisher, `OrderPlaced` queue listener and handler.
 - `config` - AWS clients, topic and queue lookup, security, `@ConfigurationProperties` records.
 - `src/main/resources` - `openapi.yaml`, `application.yaml` (the `local` profile is its second document), Liquibase changelog.
 
@@ -25,12 +25,12 @@ The Supply service: CRUD for products, units, price types, prices, clients and o
 - `SUPPLY_AWS_ENDPOINT` (empty in AWS), `SUPPLY_AWS_REGION`, `SUPPLY_AWS_ACCESS_KEY_ID`, `SUPPLY_AWS_SECRET_ACCESS_KEY` (empty to use the default credential chain).
 - `SUPPLY_TOPIC_ARN` or `SUPPLY_TOPIC_NAME`, `SUPPLY_QUEUE_NAME`.
 - `SUPPLY_OUTBOX_ENABLED`, `SUPPLY_CONSUMER_ENABLED` and their poll and batch settings.
-- `SUPPLY_CONSUMER_MAX_RECEIVES` (default 5) - an `OrderPlaced` message received more often than this is logged at ERROR and deleted; the queue has no DLQ.
 
 ## Working rules
 
 - Change `src/main/resources/openapi.yaml` first, then implement the regenerated interface in `api`.
 - Payload records live in `service.payload`, one per event, each with an `EVENT_TYPE` constant; keep them field for field with `../docs/events.md`.
+- `OrderPlaced` messages that fail with an unexpected error or cannot be read are never deleted by the service; SQS redrive moves them to the `supply-dlq` queue.
 - `OrderPlaced` idempotency rests on the unique `source_order_id`; a duplicate is skipped, never an error.
 - Schema changes are new Liquibase changesets under `db/changelog/changes`.
 - An outbox row SNS rejects permanently gets `failed_at` and `failure_reason` and is never retried; transient SNS failures leave rows unsent.

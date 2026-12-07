@@ -1,4 +1,4 @@
-package com.platform.supply.event;
+package com.platform.supply.service.outbox;
 
 import java.util.UUID;
 

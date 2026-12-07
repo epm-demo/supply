@@ -13,6 +13,5 @@ public record ConsumerProperties(
         boolean enabled,
         @NotNull Duration pollInterval,
         @Min(1) @Max(10) int maxMessages,
-        @NotNull Duration waitTime,
-        @Min(1) int maxReceives) {
+        @NotNull Duration waitTime) {
 }

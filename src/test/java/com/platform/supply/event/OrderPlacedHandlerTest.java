@@ -9,7 +9,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.platform.supply.domain.PurchaseOrderRepository;
+import com.platform.supply.service.OrderPlacedRecorder;
+import com.platform.supply.service.payload.OrderPlacedPayload;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
 import java.math.BigDecimal;
@@ -23,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -54,9 +56,6 @@ class OrderPlacedHandlerTest {
     @Mock
     private OrderPlacedRecorder recorder;
 
-    @Mock
-    private PurchaseOrderRepository orderRepository;
-
     @Captor
     private ArgumentCaptor<OrderPlacedPayload> orderCaptor;
 
@@ -74,8 +73,7 @@ class OrderPlacedHandlerTest {
 
     @BeforeEach
     void setUp() {
-        handler = new OrderPlacedHandler(JsonMapper.builder().build(), validatorFactory.getValidator(), recorder,
-                orderRepository);
+        handler = new OrderPlacedHandler(JsonMapper.builder().build(), validatorFactory.getValidator(), recorder);
     }
 
     @Test
@@ -121,6 +119,11 @@ class OrderPlacedHandlerTest {
     }
 
     @Test
+    void handle_shouldRejectAsUnprocessable_whenPayloadIsExplicitNull() {
+        assertUnprocessable(envelope("OrderPlaced", 1, "null"));
+    }
+
+    @Test
     void handle_shouldRejectAsUnprocessable_whenOrderHasNoLines() {
         assertUnprocessable(envelope("OrderPlaced", 1, """
                 {"sourceOrderId":"%s","clientId":"%s","currency":"KZT","lines":[]}
@@ -141,7 +144,7 @@ class OrderPlacedHandlerTest {
     @Test
     void handle_shouldTreatAsDuplicate_whenConcurrentInsertOfSameSourceOrderFails() {
         doThrow(new DataIntegrityViolationException("duplicate source_order_id")).when(recorder).record(any());
-        when(orderRepository.existsBySourceOrderId(SOURCE_ORDER_ID)).thenReturn(true);
+        when(recorder.isRecorded(SOURCE_ORDER_ID)).thenReturn(true);
 
         assertThatCode(() -> handler.handle(envelope("OrderPlaced", 1, VALID_PAYLOAD))).doesNotThrowAnyException();
     }
@@ -149,10 +152,18 @@ class OrderPlacedHandlerTest {
     @Test
     void handle_shouldRethrowIntegrityViolation_whenOrderWasNotStoredByAnotherConsumer() {
         doThrow(new DataIntegrityViolationException("constraint")).when(recorder).record(any());
-        when(orderRepository.existsBySourceOrderId(SOURCE_ORDER_ID)).thenReturn(false);
+        when(recorder.isRecorded(SOURCE_ORDER_ID)).thenReturn(false);
 
         assertThatThrownBy(() -> handler.handle(envelope("OrderPlaced", 1, VALID_PAYLOAD)))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void handle_shouldPropagateFailureUnchanged_whenRecorderFailsUnexpectedly() {
+        var failure = new DataAccessResourceFailureException("connection refused");
+        doThrow(failure).when(recorder).record(any());
+
+        assertThatThrownBy(() -> handler.handle(envelope("OrderPlaced", 1, VALID_PAYLOAD))).isSameAs(failure);
     }
 
     private void assertUnprocessable(String messageBody) {

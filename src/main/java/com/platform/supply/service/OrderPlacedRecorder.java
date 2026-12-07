@@ -1,4 +1,4 @@
-package com.platform.supply.event;
+package com.platform.supply.service;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.stream.Collectors.toCollection;
@@ -9,19 +9,21 @@ import com.platform.supply.domain.Product;
 import com.platform.supply.domain.ProductRepository;
 import com.platform.supply.domain.PurchaseOrder;
 import com.platform.supply.domain.PurchaseOrderRepository;
+import com.platform.supply.service.outbox.OutboxWriter;
+import com.platform.supply.service.payload.OrderPlacedPayload;
 import com.platform.supply.service.payload.OrderRejectedPayload;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
-@Component
+@Service
 @RequiredArgsConstructor
-class OrderPlacedRecorder {
+public class OrderPlacedRecorder {
 
     private final PurchaseOrderRepository orderRepository;
     private final ClientRepository clientRepository;
@@ -34,7 +36,14 @@ class OrderPlacedRecorder {
             log.info("Ignoring repeated OrderPlaced for source order {}", order.sourceOrderId());
             return;
         }
-        findUnknownReference(order).ifPresentOrElse(reason -> reject(order, reason), () -> store(order));
+        findUnknownReference(order).ifPresentOrElse(
+                reason -> reject(order.sourceOrderId(), order.clientId(), reason),
+                () -> store(order));
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isRecorded(String sourceOrderId) {
+        return orderRepository.existsBySourceOrderId(sourceOrderId);
     }
 
     private Optional<String> findUnknownReference(OrderPlacedPayload order) {
@@ -62,10 +71,10 @@ class OrderPlacedRecorder {
         log.info("Stored pending order {} for source order {}", purchaseOrder.getId(), order.sourceOrderId());
     }
 
-    private void reject(OrderPlacedPayload order, String reason) {
-        var payload = OrderRejectedPayload.forUnstoredOrder(order.sourceOrderId(), order.clientId(), reason);
-        outboxWriter.append(OrderRejectedPayload.EVENT_TYPE, unstoredOrderAggregateId(order.sourceOrderId()), payload);
-        log.warn("Rejected source order {}: {}", order.sourceOrderId(), reason);
+    private void reject(String sourceOrderId, UUID clientId, String reason) {
+        var payload = OrderRejectedPayload.forUnstoredOrder(sourceOrderId, clientId, reason);
+        outboxWriter.append(OrderRejectedPayload.EVENT_TYPE, unstoredOrderAggregateId(sourceOrderId), payload);
+        log.warn("Rejected source order {}: {}", sourceOrderId, reason);
     }
 
     private static UUID unstoredOrderAggregateId(String sourceOrderId) {

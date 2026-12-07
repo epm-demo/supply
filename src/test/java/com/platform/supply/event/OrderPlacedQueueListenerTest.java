@@ -38,7 +38,6 @@ import software.amazon.awssdk.services.sqs.model.ReceiveMessageResponse;
 class OrderPlacedQueueListenerTest {
 
     private static final String QUEUE_URL = "http://localhost:4566/000000000000/supply";
-    private static final int MAX_RECEIVES = 5;
     private static final long VERIFY_TIMEOUT_MILLIS = 2000;
     private static final ReceiveMessageResponse EMPTY_RESPONSE = ReceiveMessageResponse.builder().build();
 
@@ -52,7 +51,7 @@ class OrderPlacedQueueListenerTest {
 
     @BeforeEach
     void setUp() {
-        var properties = new ConsumerProperties(true, Duration.ofMillis(10), 10, Duration.ZERO, MAX_RECEIVES);
+        var properties = new ConsumerProperties(true, Duration.ofMillis(10), 10, Duration.ZERO);
         listener = new OrderPlacedQueueListener(sqsClient, new SqsQueue(QUEUE_URL), properties, handler);
         lenient().when(sqsClient.deleteMessage(anyDeleteRequest()))
                 .thenReturn(DeleteMessageResponse.builder().build());
@@ -73,13 +72,13 @@ class OrderPlacedQueueListenerTest {
     }
 
     @Test
-    void start_shouldDeleteMessage_whenMessageUnprocessable() throws InterruptedException {
+    void start_shouldLeaveMessageForDeadLetterQueue_whenMessageUnprocessable() throws InterruptedException {
         givenReceived(message("m-1", "1"));
         doThrow(new UnprocessableEventException("Unsupported event")).when(handler).handle(body("m-1"));
 
         runUntilHandled("m-1");
 
-        assertThat(deletedReceiptHandles()).containsExactly("rh-m-1");
+        verify(sqsClient, never()).deleteMessage(anyDeleteRequest());
     }
 
     @Test
@@ -104,25 +103,6 @@ class OrderPlacedQueueListenerTest {
     }
 
     @Test
-    void start_shouldDeleteWithoutHandling_whenReceivedMoreThanMaxReceives() throws InterruptedException {
-        givenReceived(message("m-1", String.valueOf(MAX_RECEIVES + 1)), message("m-2", "1"));
-
-        runUntilHandled("m-2");
-
-        verify(handler, never()).handle(body("m-1"));
-        assertThat(deletedReceiptHandles()).containsExactly("rh-m-1", "rh-m-2");
-    }
-
-    @Test
-    void start_shouldStillHandleMessage_whenReceivedExactlyMaxReceives() throws InterruptedException {
-        givenReceived(message("m-1", String.valueOf(MAX_RECEIVES)));
-
-        runUntilHandled("m-1");
-
-        assertThat(deletedReceiptHandles()).containsExactly("rh-m-1");
-    }
-
-    @Test
     void start_shouldProcessRemainingMessages_whenDeleteFails() throws InterruptedException {
         givenReceived(message("m-1", "1"), message("m-2", "1"));
         doThrow(SdkClientException.create("connection reset"))
@@ -143,18 +123,6 @@ class OrderPlacedQueueListenerTest {
         runUntilHandled("m-1");
 
         assertThat(deletedReceiptHandles()).containsExactly("rh-m-1");
-    }
-
-    @Test
-    void start_shouldRequestReceiveCountFromQueue_whenPolling() throws InterruptedException {
-        givenReceived(message("m-1", "1"));
-
-        runUntilHandled("m-1");
-
-        var request = firstReceiveRequest();
-        assertThat(request.queueUrl()).isEqualTo(QUEUE_URL);
-        assertThat(request.messageSystemAttributeNames())
-                .contains(MessageSystemAttributeName.APPROXIMATE_RECEIVE_COUNT);
     }
 
     @Test

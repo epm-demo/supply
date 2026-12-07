@@ -1,4 +1,4 @@
-package com.platform.supply.event;
+package com.platform.supply.service.payload;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
@@ -12,13 +12,13 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
-record OrderPlacedPayload(
+public record OrderPlacedPayload(
         @NotBlank @Size(max = 100) String sourceOrderId,
         @NotNull UUID clientId,
         @NotNull @Size(min = 3, max = 3) String currency,
         @NotEmpty List<@NotNull @Valid Line> lines) {
 
-    record Line(
+    public record Line(
             @NotNull UUID productId,
             @NotBlank @Size(max = 255) String unitName,
             @NotNull @Positive @Digits(integer = 13, fraction = 6) BigDecimal coefficient,
