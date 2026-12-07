@@ -1,0 +1,106 @@
+import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
+
+plugins {
+    java
+    id("org.springframework.boot") version "4.2.0"
+    id("io.spring.dependency-management") version "1.1.7"
+    id("org.openapi.generator") version "7.28.0"
+    id("com.google.cloud.tools.jib") version "3.5.5"
+}
+
+group = "com.platform"
+version = "0.0.1-SNAPSHOT"
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencyManagement {
+    imports {
+        mavenBom("software.amazon.awssdk:bom:2.60.0")
+    }
+}
+
+dependencies {
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-data-jpa")
+    implementation("org.springframework.boot:spring-boot-starter-validation")
+    implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
+    implementation("org.springframework.boot:spring-boot-starter-liquibase")
+    implementation("software.amazon.awssdk:sns")
+    implementation("software.amazon.awssdk:sqs")
+    compileOnly("org.projectlombok:lombok")
+    annotationProcessor("org.projectlombok:lombok")
+    runtimeOnly("org.postgresql:postgresql")
+
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server-test")
+    testImplementation("org.springframework.security:spring-security-test")
+    testImplementation("org.springframework.boot:spring-boot-testcontainers")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testCompileOnly("org.projectlombok:lombok")
+    testAnnotationProcessor("org.projectlombok:lombok")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+val openApiOutputDir = layout.buildDirectory.dir("generated/openapi")
+
+tasks.named<GenerateTask>("openApiGenerate") {
+    generatorName = "spring"
+    inputSpec = layout.projectDirectory.file("src/main/resources/openapi.yaml")
+    outputDir = openApiOutputDir
+    apiPackage = "com.platform.supply.api"
+    modelPackage = "com.platform.supply.api.model"
+    modelNameSuffix = "Dto"
+    typeMappings = mapOf("DateTime" to "Instant")
+    importMappings = mapOf("Instant" to "java.time.Instant")
+    configOptions = mapOf(
+        "interfaceOnly" to "true",
+        "skipDefaultInterface" to "true",
+        "useSpringBoot4" to "true",
+        "useSpringBoot3" to "false",
+        "useJackson3" to "true",
+        "useTags" to "true",
+        "useBeanValidation" to "true",
+        "openApiNullable" to "false",
+        "documentationProvider" to "none",
+        "annotationLibrary" to "none",
+        "hideGenerationTimestamp" to "true",
+        "configPackage" to "com.platform.supply.api.configuration",
+        "sourceFolder" to "src/main/java",
+    )
+}
+
+sourceSets {
+    main {
+        java {
+            srcDir(openApiOutputDir.map { it.dir("src/main/java") })
+        }
+    }
+}
+
+tasks.compileJava {
+    dependsOn(tasks.named("openApiGenerate"))
+}
+
+jib {
+    from {
+        image = "eclipse-temurin:21-jre"
+    }
+    to {
+        image = "supply"
+    }
+}
+
+tasks.withType<Test> {
+    useJUnitPlatform()
+}
