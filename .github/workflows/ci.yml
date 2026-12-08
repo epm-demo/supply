@@ -14,6 +14,8 @@ jobs:
       group: ci-build-${{ github.ref }}
       cancel-in-progress: true
     uses: ./.github/workflows/build.yml
+    with:
+      build-image: ${{ github.event_name == 'push' }}
 
   deploy-dev:
     name: Deploy to development (disabled until the development environment exists)
