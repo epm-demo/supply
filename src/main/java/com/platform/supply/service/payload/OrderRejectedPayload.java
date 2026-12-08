@@ -1,6 +1,6 @@
 package com.platform.supply.service.payload;
 
-import com.platform.supply.domain.PurchaseOrder;
+import com.platform.supply.entities.order.PurchaseOrder;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 

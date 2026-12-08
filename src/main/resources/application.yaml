@@ -19,16 +19,30 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  cloud:
+    aws:
+      endpoint: ${SUPPLY_AWS_ENDPOINT:http://127.0.0.1:5000}
+      region:
+        static: ${SUPPLY_AWS_REGION:us-east-1}
+      credentials:
+        access-key: ${SUPPLY_AWS_ACCESS_KEY_ID:test}
+        secret-key: ${SUPPLY_AWS_SECRET_ACCESS_KEY:test}
+      sqs:
+        queue-not-found-strategy: fail
+        listener:
+          max-messages-per-poll: ${SUPPLY_CONSUMER_MAX_MESSAGES:10}
+          poll-timeout: ${SUPPLY_CONSUMER_WAIT_TIME:10s}
+
+logging:
+  structured:
+    format:
+      console: ecs
 
 supply:
   security:
-    issuer-uri: ${SUPPLY_JWT_ISSUER_URI:http://localhost:5000/us-east-1_supplylocal}
+    issuer-uri: ${SUPPLY_JWT_ISSUER_URI:http://127.0.0.1:5000/us-east-1_supplylocal}
     allowed-client-ids: ${SUPPLY_ALLOWED_CLIENT_IDS:supply-local-client}
   aws:
-    endpoint: ${SUPPLY_AWS_ENDPOINT:http://localhost:5000}
-    region: ${SUPPLY_AWS_REGION:us-east-1}
-    access-key: ${SUPPLY_AWS_ACCESS_KEY_ID:test}
-    secret-key: ${SUPPLY_AWS_SECRET_ACCESS_KEY:test}
     topic-arn: ${SUPPLY_TOPIC_ARN:}
     topic-name: ${SUPPLY_TOPIC_NAME:events}
     queue-name: ${SUPPLY_QUEUE_NAME:supply}
@@ -38,9 +52,6 @@ supply:
     batch-size: ${SUPPLY_OUTBOX_BATCH_SIZE:50}
   consumer:
     enabled: ${SUPPLY_CONSUMER_ENABLED:true}
-    poll-interval: ${SUPPLY_CONSUMER_POLL_INTERVAL:1s}
-    max-messages: ${SUPPLY_CONSUMER_MAX_MESSAGES:10}
-    wait-time: ${SUPPLY_CONSUMER_WAIT_TIME:10s}
 
 ---
 spring:
@@ -51,6 +62,9 @@ spring:
     show-sql: true
 
 logging:
+  structured:
+    format:
+      console:
   level:
     com.platform.supply: DEBUG
     org.springframework.security: DEBUG

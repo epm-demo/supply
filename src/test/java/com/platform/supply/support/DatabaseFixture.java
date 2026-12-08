@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class DatabaseFixture {
 
     private static final String TRUNCATE_ALL = """
-            TRUNCATE order_line, purchase_order, product_price, product_unit, client, price_type, product, outbox
+            TRUNCATE order_line, purchase_order, product_price, product_unit, client, price_type, product, category, outbox
             """;
 
     private final JdbcTemplate jdbc;
@@ -39,13 +39,28 @@ public final class DatabaseFixture {
         return id;
     }
 
+    public UUID insertCategory(String externalId) {
+        var id = UUID.randomUUID();
+        jdbc.update("INSERT INTO category (id, external_id, name) VALUES (?, ?, ?)",
+                id, externalId, "Category " + externalId);
+        return id;
+    }
+
+    public UUID insertCategory(String externalId, UUID parentId) {
+        var id = UUID.randomUUID();
+        jdbc.update("INSERT INTO category (id, external_id, name, parent_id) VALUES (?, ?, ?, ?)",
+                id, externalId, "Category " + externalId, parentId);
+        return id;
+    }
+
     public UUID insertProduct(String externalId) {
         var id = UUID.randomUUID();
+        var categoryId = insertCategory("CAT-" + externalId);
         var now = Timestamp.from(Instant.now());
         jdbc.update("""
-                INSERT INTO product (id, external_id, name, active, version, created_at, updated_at)
-                VALUES (?, ?, ?, true, 0, ?, ?)
-                """, id, externalId, "Product " + externalId, now, now);
+                INSERT INTO product (id, external_id, category_id, name, active, version, created_at, updated_at)
+                VALUES (?, ?, ?, ?, true, 0, ?, ?)
+                """, id, externalId, categoryId, "Product " + externalId, now, now);
         jdbc.update("""
                 INSERT INTO product_unit (id, product_id, name, coefficient, is_base)
                 VALUES (?, ?, 'piece', 1, true)
@@ -100,7 +115,10 @@ public final class DatabaseFixture {
     }
 
     public List<OutboxRow> outboxRows(String eventType) {
-        return outboxRows().stream().filter(row -> row.eventType().equals(eventType)).toList();
+        return outboxRows()
+                .stream()
+                .filter(row -> row.eventType().equals(eventType))
+                .toList();
     }
 
     public String orderStatus(UUID orderId) {

@@ -35,17 +35,21 @@ class OrderApiIT extends IntegrationTest {
 
         patch(Map.of("status", "ACCEPTED"), "/orders/{id}", orderId);
 
-        assertThat(database.outboxRows(ORDER_ACCEPTED)).singleElement().satisfies(row -> {
-            assertThat(row.aggregateId()).isEqualTo(orderId);
-            var envelope = json(row.payload());
-            assertEnvelope(envelope, ORDER_ACCEPTED);
-            var payload = envelope.path("payload");
-            assertThat(payload.path("orderId").asString()).isEqualTo(orderId.toString());
-            assertThat(payload.path("sourceOrderId").asString()).isEqualTo("SF-1");
-            assertThat(payload.path("clientId").asString()).isEqualTo(clientId.toString());
-            assertThat(payload.path("currency").asString()).isEqualTo("KZT");
-            assertThat(payload.path("lines")).singleElement().satisfies(this::assertSeededLine);
-        });
+        assertThat(database.outboxRows(ORDER_ACCEPTED))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.aggregateId()).isEqualTo(orderId);
+                    var envelope = json(row.payload());
+                    assertEnvelope(envelope, ORDER_ACCEPTED);
+                    var payload = envelope.path("payload");
+                    assertThat(payload.path("orderId").asString()).isEqualTo(orderId.toString());
+                    assertThat(payload.path("sourceOrderId").asString()).isEqualTo("SF-1");
+                    assertThat(payload.path("clientId").asString()).isEqualTo(clientId.toString());
+                    assertThat(payload.path("currency").asString()).isEqualTo("KZT");
+                    assertThat(payload.path("lines"))
+                            .singleElement()
+                            .satisfies(this::assertSeededLine);
+                });
     }
 
     @Test
@@ -54,16 +58,18 @@ class OrderApiIT extends IntegrationTest {
 
         patch(Map.of("status", "REJECTED", "reason", "Out of delivery area"), "/orders/{id}", orderId);
 
-        assertThat(database.outboxRows(ORDER_REJECTED)).singleElement().satisfies(row -> {
-            assertThat(row.aggregateId()).isEqualTo(orderId);
-            var envelope = json(row.payload());
-            assertEnvelope(envelope, ORDER_REJECTED);
-            var payload = envelope.path("payload");
-            assertThat(payload.path("orderId").asString()).isEqualTo(orderId.toString());
-            assertThat(payload.path("sourceOrderId").asString()).isEqualTo("SF-2");
-            assertThat(payload.path("clientId").asString()).isEqualTo(clientId.toString());
-            assertThat(payload.path("reason").asString()).isEqualTo("Out of delivery area");
-        });
+        assertThat(database.outboxRows(ORDER_REJECTED))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.aggregateId()).isEqualTo(orderId);
+                    var envelope = json(row.payload());
+                    assertEnvelope(envelope, ORDER_REJECTED);
+                    var payload = envelope.path("payload");
+                    assertThat(payload.path("orderId").asString()).isEqualTo(orderId.toString());
+                    assertThat(payload.path("sourceOrderId").asString()).isEqualTo("SF-2");
+                    assertThat(payload.path("clientId").asString()).isEqualTo(clientId.toString());
+                    assertThat(payload.path("reason").asString()).isEqualTo("Out of delivery area");
+                });
     }
 
     @Test
@@ -72,7 +78,8 @@ class OrderApiIT extends IntegrationTest {
 
         patch(Map.of("status", "REJECTED"), "/orders/{id}", orderId);
 
-        assertThat(database.outboxRows(ORDER_REJECTED)).singleElement()
+        assertThat(database.outboxRows(ORDER_REJECTED))
+                .singleElement()
                 .satisfies(row -> assertThat(json(row.payload()).path("payload").path("reason").isNull()).isTrue());
     }
 
@@ -153,7 +160,9 @@ class OrderApiIT extends IntegrationTest {
         var order = body(result);
         assertThat(order.path("sourceOrderId").asString()).isEqualTo("SF-9");
         assertThat(order.path("status").asString()).isEqualTo("PENDING");
-        assertThat(order.path("lines")).singleElement().satisfies(this::assertSeededLine);
+        assertThat(order.path("lines"))
+                .singleElement()
+                .satisfies(this::assertSeededLine);
     }
 
     @Test
@@ -205,6 +214,8 @@ class OrderApiIT extends IntegrationTest {
     }
 
     private static List<String> sourceOrderIds(JsonNode orders) {
-        return orders.valueStream().map(order -> order.path("sourceOrderId").asString()).toList();
+        return orders.valueStream()
+                .map(order -> order.path("sourceOrderId").asString())
+                .toList();
     }
 }

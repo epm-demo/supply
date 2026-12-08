@@ -65,7 +65,9 @@ class PriceTypeApiIT extends IntegrationTest {
 
     @Test
     void listPriceTypes_shouldReturn401_whenTokenMissing() {
-        var result = mvc.get().uri("/price-types").exchange();
+        var result = mvc.get()
+                .uri("/price-types")
+                .exchange();
 
         assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
     }

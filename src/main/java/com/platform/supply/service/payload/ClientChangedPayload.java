@@ -1,6 +1,6 @@
 package com.platform.supply.service.payload;
 
-import com.platform.supply.domain.Client;
+import com.platform.supply.entities.client.Client;
 import java.util.UUID;
 
 public record ClientChangedPayload(UUID clientId, String name, String email, UUID priceTypeId) {

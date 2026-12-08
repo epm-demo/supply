@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-import com.platform.supply.domain.OutboxMessage;
-import com.platform.supply.domain.OutboxMessageRepository;
+import com.platform.supply.entities.outbox.OutboxMessage;
+import com.platform.supply.repositories.OutboxMessageRepository;
 import com.platform.supply.service.payload.ClientChangedPayload;
 import com.platform.supply.service.payload.OrderRejectedPayload;
 import java.time.Instant;
@@ -49,14 +49,18 @@ class OutboxEventWriterTest {
 
         var message = savedMessage();
         assertThat(message.getEventType()).isEqualTo(ClientChangedPayload.EVENT_TYPE);
-        assertThat(message).extracting("aggregateId").isEqualTo(CLIENT_ID);
+        assertThat(message)
+                .extracting("aggregateId")
+                .isEqualTo(CLIENT_ID);
     }
 
     @Test
     void append_shouldLeaveMessageUnsent_whenEventAppended() {
         writer.append(ClientChangedPayload.EVENT_TYPE, CLIENT_ID, CLIENT_CHANGED);
 
-        assertThat(savedMessage()).extracting("sentAt", "failedAt").containsOnlyNulls();
+        assertThat(savedMessage())
+                .extracting("sentAt", "failedAt")
+                .containsOnlyNulls();
     }
 
     @Test

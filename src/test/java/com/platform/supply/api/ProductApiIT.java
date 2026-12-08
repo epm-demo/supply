@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.platform.supply.support.IntegrationTest;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -25,25 +26,29 @@ class ProductApiIT extends IntegrationTest {
 
         var outbox = database.outboxRows(PRODUCT_CHANGED);
 
-        assertThat(outbox).singleElement().satisfies(row -> {
-            assertThat(row.aggregateId()).hasToString(product.path("id").asString());
-            var envelope = json(row.payload());
-            assertEnvelope(envelope, PRODUCT_CHANGED);
-            var payload = envelope.path("payload");
-            assertThat(payload.path("productId").asString()).isEqualTo(product.path("id").asString());
-            assertThat(payload.path("externalId").asString()).isEqualTo("SKU-1001");
-            assertThat(payload.path("name").asString()).isEqualTo("Sunflower oil 1 L");
-            assertThat(payload.path("active").asBoolean()).isTrue();
-            assertThat(payload.path("productVersion").asLong()).isEqualTo(product.path("version").asLong());
-            assertThat(payload.path("units")).singleElement().satisfies(unit -> {
-                assertThat(unit.path("unitId").asString())
-                        .isEqualTo(product.path("units").get(0).path("id").asString());
-                assertThat(unit.path("name").asString()).isEqualTo("bottle");
-                assertThat(unit.path("coefficient").asString()).isEqualTo("1");
-                assertThat(unit.path("base").asBoolean()).isTrue();
-            });
-            assertThat(payload.path("prices").isEmpty()).isTrue();
-        });
+        assertThat(outbox)
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.aggregateId()).hasToString(product.path("id").asString());
+                    var envelope = json(row.payload());
+                    assertEnvelope(envelope, PRODUCT_CHANGED);
+                    var payload = envelope.path("payload");
+                    assertThat(payload.path("productId").asString()).isEqualTo(product.path("id").asString());
+                    assertThat(payload.path("externalId").asString()).isEqualTo("SKU-1001");
+                    assertThat(payload.path("name").asString()).isEqualTo("Sunflower oil 1 L");
+                    assertThat(payload.path("active").asBoolean()).isTrue();
+                    assertThat(payload.path("productVersion").asLong()).isEqualTo(product.path("version").asLong());
+                    assertThat(payload.path("units"))
+                            .singleElement()
+                            .satisfies(unit -> {
+                                assertThat(unit.path("unitId").asString())
+                                        .isEqualTo(product.path("units").get(0).path("id").asString());
+                                assertThat(unit.path("name").asString()).isEqualTo("bottle");
+                                assertThat(unit.path("coefficient").asString()).isEqualTo("1");
+                                assertThat(unit.path("base").asBoolean()).isTrue();
+                            });
+                    assertThat(payload.path("prices").isEmpty()).isTrue();
+                });
     }
 
     @Test
@@ -54,7 +59,8 @@ class ProductApiIT extends IntegrationTest {
         var product = body(result);
         assertThat(product.path("externalId").asString()).isEqualTo("SKU-1002");
         assertThat(product.path("active").asBoolean()).isTrue();
-        assertThat(product.path("units")).singleElement()
+        assertThat(product.path("units"))
+                .singleElement()
                 .satisfies(unit -> assertThat(unit.path("base").asBoolean()).isTrue());
     }
 
@@ -85,8 +91,11 @@ class ProductApiIT extends IntegrationTest {
 
     @Test
     void createProduct_shouldReturn401_whenTokenMissing() {
-        var result = mvc.post().uri("/products").contentType(MediaType.APPLICATION_JSON)
-                .content(jsonMapper.writeValueAsString(newProduct("SKU-1006"))).exchange();
+        var result = mvc.post()
+                .uri("/products")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(newProduct("SKU-1006")))
+                .exchange();
 
         assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
     }
@@ -234,7 +243,9 @@ class ProductApiIT extends IntegrationTest {
     @Test
     void updateProductUnit_shouldReplaceNameAndCoefficient_whenUnitExists() {
         var productId = createProduct("SKU-5101");
-        var unitId = body(post(unit("box", "12"), "/products/{id}/units", productId)).path("id").asString();
+        var unitId = body(post(unit("box", "12"), "/products/{id}/units", productId))
+                .path("id")
+                .asString();
 
         var result = put(unit("crate", "24"), "/products/{id}/units/{unitId}", productId, unitId);
 
@@ -264,7 +275,9 @@ class ProductApiIT extends IntegrationTest {
     @Test
     void deleteProductUnit_shouldRemoveUnit_whenUnitNotBase() {
         var productId = createProduct("SKU-5201");
-        var unitId = body(post(unit("box", "12"), "/products/{id}/units", productId)).path("id").asString();
+        var unitId = body(post(unit("box", "12"), "/products/{id}/units", productId))
+                .path("id")
+                .asString();
 
         var result = delete("/products/{id}/units/{unitId}", productId, unitId);
 
@@ -300,10 +313,12 @@ class ProductApiIT extends IntegrationTest {
 
         put(Map.of("price", "850.00"), "/products/{id}/prices/{priceTypeId}", productId, priceTypeId);
 
-        assertThat(productChangedPayloads().getLast().path("prices")).singleElement().satisfies(price -> {
-            assertThat(price.path("priceTypeId").asString()).isEqualTo(priceTypeId.toString());
-            assertThat(price.path("price").asString()).isEqualTo("850.00");
-        });
+        assertThat(productChangedPayloads().getLast().path("prices"))
+                .singleElement()
+                .satisfies(price -> {
+                    assertThat(price.path("priceTypeId").asString()).isEqualTo(priceTypeId.toString());
+                    assertThat(price.path("price").asString()).isEqualTo("850.00");
+                });
     }
 
     @Test
@@ -331,26 +346,198 @@ class ProductApiIT extends IntegrationTest {
         var productId = createProduct("SKU-7001");
         var priceTypeId = database.insertPriceType("PT-RETAIL");
 
-        var unitId = body(post(unit("box", "12"), "/products/{id}/units", productId)).path("id").asString();
+        var unitId = body(post(unit("box", "12"), "/products/{id}/units", productId))
+                .path("id")
+                .asString();
         put(unit("box", "10"), "/products/{id}/units/{unitId}", productId, unitId);
         put(Map.of("price", "850.00"), "/products/{id}/prices/{priceTypeId}", productId, priceTypeId);
         put(Map.of("price", "900.00"), "/products/{id}/prices/{priceTypeId}", productId, priceTypeId);
         delete("/products/{id}/units/{unitId}", productId, unitId);
 
-        var versions = productChangedPayloads().stream()
+        var versions = productChangedPayloads()
+                .stream()
                 .map(payload -> payload.path("productVersion").asLong())
                 .toList();
-        assertThat(versions).hasSize(6).isSortedAccordingTo(Long::compare).doesNotHaveDuplicates();
+        assertThat(versions)
+                .hasSize(6)
+                .isSortedAccordingTo(Long::compare)
+                .doesNotHaveDuplicates();
+    }
+
+    @Test
+    void createProduct_shouldReturn400_whenCategoryIdMissing() {
+        var request = new HashMap<>(newProduct("SKU-8001"));
+        request.remove("categoryId");
+
+        var result = post(request, "/products");
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(database.countRows("product")).isZero();
+        assertThat(database.outboxRows()).isEmpty();
+    }
+
+    @Test
+    void createProduct_shouldReturn404_whenCategoryMissing() {
+        var request = new HashMap<>(newProduct("SKU-8002"));
+        request.put("categoryId", UUID.randomUUID());
+
+        var result = post(request, "/products");
+
+        assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(database.countRows("product")).isZero();
+        assertThat(database.outboxRows()).isEmpty();
+    }
+
+    @Test
+    void createProduct_shouldReturnCategoryId_whenValid() {
+        var result = post(newProduct("SKU-8003"), "/products");
+
+        assertThat(body(result).path("categoryId").asString()).isEqualTo(categoryId.toString());
+    }
+
+    @Test
+    void getProduct_shouldReturnCategoryId_whenProductCreated() {
+        var productId = createProduct("SKU-8004");
+
+        var result = get("/products/{id}", productId);
+
+        assertThat(body(result).path("categoryId").asString()).isEqualTo(categoryId.toString());
+    }
+
+    @Test
+    void createProduct_shouldCarryCategoryIdInProductChanged_whenValid() {
+        post(newProduct("SKU-8005"), "/products");
+
+        assertThat(productChangedPayloads())
+                .singleElement()
+                .satisfies(payload -> assertThat(payload.path("categoryId").asString()).isEqualTo(categoryId.toString()));
+    }
+
+    @Test
+    void updateProduct_shouldChangeCategoryAndBumpVersionByOne_whenCategoryDiffers() {
+        var created = body(post(newProduct("SKU-8101"), "/products"));
+        var otherCategoryId = database.insertCategory("CAT-OTHER");
+
+        var result = patch(Map.of("categoryId", otherCategoryId), "/products/{id}", created.path("id").asString());
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        var updated = body(result);
+        assertThat(updated.path("categoryId").asString()).isEqualTo(otherCategoryId.toString());
+        assertThat(updated.path("version").asLong()).isEqualTo(created.path("version").asLong() + 1);
+        assertThat(body(get("/products/{id}", created.path("id").asString())).path("categoryId").asString())
+                .isEqualTo(otherCategoryId.toString());
+    }
+
+    @Test
+    void updateProduct_shouldWriteOneProductChangedWithNewCategoryId_whenCategoryDiffers() {
+        var created = body(post(newProduct("SKU-8102"), "/products"));
+        var otherCategoryId = database.insertCategory("CAT-OTHER");
+
+        var updated = body(patch(Map.of("categoryId", otherCategoryId), "/products/{id}", created.path("id").asString()));
+
+        var events = productChangedPayloads();
+        assertThat(events).hasSize(2);
+        var latest = events.getLast();
+        assertThat(latest.path("productId").asString()).isEqualTo(created.path("id").asString());
+        assertThat(latest.path("categoryId").asString()).isEqualTo(otherCategoryId.toString());
+        assertThat(latest.path("productVersion").asLong()).isEqualTo(updated.path("version").asLong());
+    }
+
+    @Test
+    void updateProduct_shouldKeepVersionAndWriteNoEvent_whenCategoryUnchanged() {
+        var created = body(post(newProduct("SKU-8103"), "/products"));
+
+        var result = patch(Map.of("categoryId", categoryId), "/products/{id}", created.path("id").asString());
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(body(result).path("version").asLong()).isEqualTo(created.path("version").asLong());
+        assertThat(productChangedPayloads()).hasSize(1);
+    }
+
+    @Test
+    void updateProduct_shouldReturn404_whenCategoryMissing() {
+        var created = body(post(newProduct("SKU-8104"), "/products"));
+
+        var result = patch(Map.of("categoryId", UUID.randomUUID()), "/products/{id}", created.path("id").asString());
+
+        assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void updateProduct_shouldChangeNothing_whenCategoryMissing() {
+        var created = body(post(newProduct("SKU-8105"), "/products"));
+        var productId = created.path("id").asString();
+
+        patch(Map.of("categoryId", UUID.randomUUID()), "/products/{id}", productId);
+
+        var stored = body(get("/products/{id}", productId));
+        assertThat(stored.path("categoryId").asString()).isEqualTo(categoryId.toString());
+        assertThat(stored.path("version").asLong()).isEqualTo(created.path("version").asLong());
+        assertThat(productChangedPayloads()).hasSize(1);
+    }
+
+    @Test
+    void updateProduct_shouldNotApplyActive_whenCategoryMissingInSamePatch() {
+        var created = body(post(newProduct("SKU-8106"), "/products"));
+        var productId = created.path("id").asString();
+
+        patch(Map.of("active", false, "categoryId", UUID.randomUUID()), "/products/{id}", productId);
+
+        assertThat(body(get("/products/{id}", productId)).path("active").asBoolean()).isTrue();
+    }
+
+    @Test
+    void updateProduct_shouldBumpVersionOnceAndWriteOneEvent_whenActiveAndCategoryChangeTogether() {
+        var created = body(post(newProduct("SKU-8107"), "/products"));
+        var otherCategoryId = database.insertCategory("CAT-OTHER");
+
+        var updated = body(patch(Map.of("active", false, "categoryId", otherCategoryId), "/products/{id}",
+                created.path("id").asString()));
+
+        assertThat(updated.path("active").asBoolean()).isFalse();
+        assertThat(updated.path("categoryId").asString()).isEqualTo(otherCategoryId.toString());
+        assertThat(updated.path("version").asLong()).isEqualTo(created.path("version").asLong() + 1);
+        var events = productChangedPayloads();
+        assertThat(events).hasSize(2);
+        assertThat(events.getLast().path("active").asBoolean()).isFalse();
+        assertThat(events.getLast().path("categoryId").asString()).isEqualTo(otherCategoryId.toString());
+    }
+
+    @Test
+    void updateProduct_shouldChangeNothingAndWriteNoEvent_whenBodyEmpty() {
+        var created = body(post(newProduct("SKU-8108"), "/products"));
+
+        var result = patch(Map.of(), "/products/{id}", created.path("id").asString());
+
+        assertThat(result).hasStatus(HttpStatus.OK);
+        var unchanged = body(result);
+        assertThat(unchanged.path("version").asLong()).isEqualTo(created.path("version").asLong());
+        assertThat(unchanged.path("active").asBoolean()).isTrue();
+        assertThat(unchanged.path("categoryId").asString()).isEqualTo(categoryId.toString());
+        assertThat(productChangedPayloads()).hasSize(1);
+    }
+
+    @Test
+    void updateProduct_shouldKeepCategory_whenOnlyActiveSent() {
+        var created = body(post(newProduct("SKU-8109"), "/products"));
+
+        var updated = body(patch(Map.of("active", false), "/products/{id}", created.path("id").asString()));
+
+        assertThat(updated.path("categoryId").asString()).isEqualTo(categoryId.toString());
     }
 
     private String createProduct(String externalId) {
         var result = post(newProduct(externalId), "/products");
         assertThat(result).hasStatus(HttpStatus.CREATED);
-        return body(result).path("id").asString();
+        return body(result)
+                .path("id")
+                .asString();
     }
 
     private String baseUnitId(String productId) {
-        return body(get("/products/{id}", productId)).path("units").valueStream()
+        return body(get("/products/{id}", productId))
+                .path("units")
+                .valueStream()
                 .filter(unit -> unit.path("base").asBoolean())
                 .findFirst()
                 .map(unit -> unit.path("id").asString())
@@ -358,21 +545,23 @@ class ProductApiIT extends IntegrationTest {
     }
 
     private List<JsonNode> productChangedPayloads() {
-        return database.outboxRows(PRODUCT_CHANGED).stream()
+        return database.outboxRows(PRODUCT_CHANGED)
+                .stream()
                 .map(row -> json(row.payload()).path("payload"))
                 .toList();
     }
 
     private MvcTestResult postWithToken(UnaryOperator<JWTClaimsSet.Builder> claims) {
-        return mvc.post().uri("/products")
+        return mvc.post()
+                .uri("/products")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.token(claims))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(jsonMapper.writeValueAsString(newProduct("SKU-9001")))
                 .exchange();
     }
 
-    private static Map<String, Object> newProduct(String externalId) {
-        return Map.of("externalId", externalId, "name", "Sunflower oil 1 L", "baseUnitName", "bottle");
+    private Map<String, Object> newProduct(String externalId) {
+        return Map.of("externalId", externalId, "categoryId", categoryId, "name", "Sunflower oil 1 L", "baseUnitName", "bottle");
     }
 
     private static Map<String, Object> unit(String name, String coefficient) {

@@ -39,6 +39,8 @@ public abstract class IntegrationTest {
 
     protected DatabaseFixture database;
 
+    protected UUID categoryId;
+
     protected final MessageBus bus = MessageBus.instance();
 
     protected final TestTokenIssuer tokens = TestTokenIssuer.instance();
@@ -49,10 +51,10 @@ public abstract class IntegrationTest {
         registry.add("spring.datasource.url", TestContainers.POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", TestContainers.POSTGRES::getUsername);
         registry.add("spring.datasource.password", TestContainers.POSTGRES::getPassword);
-        registry.add("supply.aws.endpoint", TestContainers::motoEndpoint);
-        registry.add("supply.aws.region", () -> TestContainers.AWS_REGION);
-        registry.add("supply.aws.access-key", () -> TestContainers.AWS_ACCESS_KEY);
-        registry.add("supply.aws.secret-key", () -> TestContainers.AWS_SECRET_KEY);
+        registry.add("spring.cloud.aws.endpoint", TestContainers::motoEndpoint);
+        registry.add("spring.cloud.aws.region.static", () -> TestContainers.AWS_REGION);
+        registry.add("spring.cloud.aws.credentials.access-key", () -> TestContainers.AWS_ACCESS_KEY);
+        registry.add("spring.cloud.aws.credentials.secret-key", () -> TestContainers.AWS_SECRET_KEY);
         registry.add("supply.aws.topic-arn", () -> "");
         registry.add("supply.aws.topic-name", () -> MessageBus.TOPIC_NAME);
         registry.add("supply.aws.queue-name", () -> MessageBus.SUPPLY_QUEUE);
@@ -62,39 +64,59 @@ public abstract class IntegrationTest {
         registry.add("supply.outbox.poll-interval", () -> "1h");
         registry.add("supply.outbox.batch-size", () -> "10");
         registry.add("supply.consumer.enabled", () -> "true");
-        registry.add("supply.consumer.poll-interval", () -> "100ms");
-        registry.add("supply.consumer.wait-time", () -> "1s");
+        registry.add("spring.cloud.aws.sqs.listener.poll-timeout", () -> "1s");
     }
 
     @BeforeEach
     void resetState() {
         bus.drainAll();
-        await().atMost(QUEUE_SETTLE_TIMEOUT).until(() -> bus.isDrained(MessageBus.SUPPLY_QUEUE));
+        await()
+                .atMost(QUEUE_SETTLE_TIMEOUT)
+                .until(() -> bus.isDrained(MessageBus.SUPPLY_QUEUE));
         database = new DatabaseFixture(jdbcTemplate);
         database.truncateAll();
+        categoryId = database.insertCategory("CAT-DEFAULT");
     }
 
     protected MvcTestResult get(String uri, Object... uriVariables) {
-        return mvc.get().uri(uri, uriVariables).header(HttpHeaders.AUTHORIZATION, bearer()).exchange();
+        return mvc.get()
+                .uri(uri, uriVariables)
+                .header(HttpHeaders.AUTHORIZATION, bearer())
+                .exchange();
     }
 
     protected MvcTestResult delete(String uri, Object... uriVariables) {
-        return mvc.delete().uri(uri, uriVariables).header(HttpHeaders.AUTHORIZATION, bearer()).exchange();
+        return mvc.delete()
+                .uri(uri, uriVariables)
+                .header(HttpHeaders.AUTHORIZATION, bearer())
+                .exchange();
     }
 
     protected MvcTestResult post(Map<String, ?> body, String uri, Object... uriVariables) {
-        return mvc.post().uri(uri, uriVariables).header(HttpHeaders.AUTHORIZATION, bearer())
-                .contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(body)).exchange();
+        return mvc.post()
+                .uri(uri, uriVariables)
+                .header(HttpHeaders.AUTHORIZATION, bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(body))
+                .exchange();
     }
 
     protected MvcTestResult put(Map<String, ?> body, String uri, Object... uriVariables) {
-        return mvc.put().uri(uri, uriVariables).header(HttpHeaders.AUTHORIZATION, bearer())
-                .contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(body)).exchange();
+        return mvc.put()
+                .uri(uri, uriVariables)
+                .header(HttpHeaders.AUTHORIZATION, bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(body))
+                .exchange();
     }
 
     protected MvcTestResult patch(Map<String, ?> body, String uri, Object... uriVariables) {
-        return mvc.patch().uri(uri, uriVariables).header(HttpHeaders.AUTHORIZATION, bearer())
-                .contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(body)).exchange();
+        return mvc.patch()
+                .uri(uri, uriVariables)
+                .header(HttpHeaders.AUTHORIZATION, bearer())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(body))
+                .exchange();
     }
 
     protected JsonNode body(MvcTestResult result) {

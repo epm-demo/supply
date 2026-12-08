@@ -42,10 +42,19 @@ public final class MessageBus {
         var credentials = StaticCredentialsProvider.create(
                 AwsBasicCredentials.create(TestContainers.AWS_ACCESS_KEY, TestContainers.AWS_SECRET_KEY));
         var region = Region.of(TestContainers.AWS_REGION);
-        snsClient = SnsClient.builder().endpointOverride(endpoint).region(region).credentialsProvider(credentials).build();
-        sqsClient = SqsClient.builder().endpointOverride(endpoint).region(region).credentialsProvider(credentials).build();
+        snsClient = SnsClient.builder()
+                .endpointOverride(endpoint)
+                .region(region)
+                .credentialsProvider(credentials)
+                .build();
+        sqsClient = SqsClient.builder()
+                .endpointOverride(endpoint)
+                .region(region)
+                .credentialsProvider(credentials)
+                .build();
         topicArn = snsClient.createTopic(request -> request.name(TOPIC_NAME)).topicArn();
-        queueUrls = SUBSCRIPTIONS.entrySet().stream()
+        queueUrls = SUBSCRIPTIONS.entrySet()
+                .stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, entry -> subscribe(entry.getKey(), entry.getValue())));
     }
 
@@ -58,7 +67,10 @@ public final class MessageBus {
     }
 
     public void publish(String eventType, String body) {
-        var attribute = MessageAttributeValue.builder().dataType("String").stringValue(eventType).build();
+        var attribute = MessageAttributeValue.builder()
+                .dataType("String")
+                .stringValue(eventType)
+                .build();
         snsClient.publish(request -> request
                 .topicArn(topicArn)
                 .message(body)
@@ -127,7 +139,9 @@ public final class MessageBus {
     }
 
     private static String filterPolicy(List<String> eventTypes) {
-        var quotedTypes = eventTypes.stream().map(type -> "\"" + type + "\"").collect(Collectors.joining(","));
+        var quotedTypes = eventTypes.stream()
+                .map(type -> "\"" + type + "\"")
+                .collect(Collectors.joining(","));
         return "{\"" + EVENT_TYPE_ATTRIBUTE + "\":[" + quotedTypes + "]}";
     }
 }

@@ -3,7 +3,7 @@ info:
   title: Supply API
   version: 1.0.0
   description: >
-    API called by the supplier's external system to manage products, units, prices,
+    API called by the supplier's external system to manage categories, products, units, prices,
     price types and clients, and to read and decide orders. All ids in paths and
     bodies are Supply's internal UUIDs; `externalId` is the id from the supplier's
     own system. Money, coefficients and quantities are decimal strings.
@@ -13,16 +13,60 @@ servers:
 security:
   - bearerAuth: []
 tags:
+  - name: Categories
   - name: Products
   - name: PriceTypes
   - name: Clients
   - name: Orders
 paths:
+  /categories:
+    post:
+      tags: [Categories]
+      operationId: createCategory
+      summary: Create a category
+      description: Returns 404 when the parent category does not exist and 409 when the external id is already taken.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryCreateRequest'
+      responses:
+        '201':
+          description: Category created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [Categories]
+      operationId: listCategories
+      summary: List all categories as a flat list with parent ids
+      responses:
+        '200':
+          description: All categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /products:
     post:
       tags: [Products]
       operationId: createProduct
       summary: Create a product together with its base unit
+      description: Returns 404 when the category does not exist and 409 when the external id is already taken.
       requestBody:
         required: true
         content:
@@ -40,6 +84,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
     get:
@@ -78,7 +124,8 @@ paths:
     patch:
       tags: [Products]
       operationId: updateProduct
-      summary: Change whether the product is active
+      summary: Change whether the product is active and the category it sits in
+      description: Only the fields sent are changed. Returns 404 when the product or the new category does not exist.
       requestBody:
         required: true
         content:
@@ -455,12 +502,42 @@ components:
       description: Non-negative decimal, up to 2 fractional digits.
       pattern: '^\d{1,17}(\.\d{1,2})?$'
       example: '850.00'
-    ProductCreateRequest:
+    CategoryCreateRequest:
       type: object
-      required: [externalId, name, baseUnitName]
+      required: [externalId, name]
       properties:
         externalId:
           $ref: '#/components/schemas/ExternalId'
+        name:
+          $ref: '#/components/schemas/Name'
+        parentId:
+          type: string
+          format: uuid
+          description: Id of an existing category; omit for a top-level category.
+    Category:
+      type: object
+      required: [id, externalId, name, parentId]
+      properties:
+        id:
+          type: string
+          format: uuid
+        externalId:
+          type: string
+        name:
+          type: string
+        parentId:
+          type: string
+          format: uuid
+          nullable: true
+    ProductCreateRequest:
+      type: object
+      required: [externalId, categoryId, name, baseUnitName]
+      properties:
+        externalId:
+          $ref: '#/components/schemas/ExternalId'
+        categoryId:
+          type: string
+          format: uuid
         name:
           $ref: '#/components/schemas/Name'
         active:
@@ -470,19 +547,24 @@ components:
           $ref: '#/components/schemas/Name'
     ProductUpdateRequest:
       type: object
-      required: [active]
       properties:
         active:
           type: boolean
+        categoryId:
+          type: string
+          format: uuid
     Product:
       type: object
-      required: [id, externalId, name, active, version, units, prices, createdAt, updatedAt]
+      required: [id, externalId, categoryId, name, active, version, units, prices, createdAt, updatedAt]
       properties:
         id:
           type: string
           format: uuid
         externalId:
           type: string
+        categoryId:
+          type: string
+          format: uuid
         name:
           type: string
         active:

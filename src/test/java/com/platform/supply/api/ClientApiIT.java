@@ -35,18 +35,22 @@ class ClientApiIT extends IntegrationTest {
 
     @Test
     void createClient_shouldWriteClientChangedToOutbox_whenValid() {
-        var clientId = body(post(newClient("CL-2", priceTypeId), "/clients")).path("id").asString();
+        var clientId = body(post(newClient("CL-2", priceTypeId), "/clients"))
+                .path("id")
+                .asString();
 
-        assertThat(database.outboxRows(CLIENT_CHANGED)).singleElement().satisfies(row -> {
-            assertThat(row.aggregateId()).hasToString(clientId);
-            var envelope = json(row.payload());
-            assertEnvelope(envelope, CLIENT_CHANGED);
-            var payload = envelope.path("payload");
-            assertThat(payload.path("clientId").asString()).isEqualTo(clientId);
-            assertThat(payload.path("name").asString()).isEqualTo("Corner shop");
-            assertThat(payload.path("email").asString()).isEqualTo("cl-2@example.com");
-            assertThat(payload.path("priceTypeId").asString()).isEqualTo(priceTypeId.toString());
-        });
+        assertThat(database.outboxRows(CLIENT_CHANGED))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.aggregateId()).hasToString(clientId);
+                    var envelope = json(row.payload());
+                    assertEnvelope(envelope, CLIENT_CHANGED);
+                    var payload = envelope.path("payload");
+                    assertThat(payload.path("clientId").asString()).isEqualTo(clientId);
+                    assertThat(payload.path("name").asString()).isEqualTo("Corner shop");
+                    assertThat(payload.path("email").asString()).isEqualTo("cl-2@example.com");
+                    assertThat(payload.path("priceTypeId").asString()).isEqualTo(priceTypeId.toString());
+                });
     }
 
     @Test

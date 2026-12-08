@@ -56,7 +56,8 @@ public final class TestTokenIssuer {
 
     public String token(UnaryOperator<JWTClaimsSet.Builder> customizer) {
         var now = Instant.now();
-        var claims = new JWTClaimsSet.Builder()
+        var claims = new JWTClaimsSet
+                .Builder()
                 .issuer(issuerUri)
                 .subject(ALLOWED_CLIENT_ID)
                 .issueTime(Date.from(now))
@@ -69,7 +70,10 @@ public final class TestTokenIssuer {
     }
 
     private String sign(JWTClaimsSet claims) {
-        var header = new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKey.getKeyID()).build();
+        var header = new JWSHeader
+                .Builder(JWSAlgorithm.RS256)
+                .keyID(signingKey.getKeyID())
+                .build();
         var jwt = new SignedJWT(header, claims);
         try {
             jwt.sign(new RSASSASigner(signingKey));
@@ -81,7 +85,10 @@ public final class TestTokenIssuer {
 
     private static RSAKey generateKey() {
         try {
-            return new RSAKeyGenerator(2048).keyUse(KeyUse.SIGNATURE).keyID(UUID.randomUUID().toString()).generate();
+            return new RSAKeyGenerator(2048)
+                    .keyUse(KeyUse.SIGNATURE)
+                    .keyID(UUID.randomUUID().toString())
+                    .generate();
         } catch (JOSEException e) {
             throw new IllegalStateException("Generating the test signing key failed", e);
         }

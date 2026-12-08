@@ -1,7 +1,7 @@
 package com.platform.supply.service.outbox;
 
-import com.platform.supply.domain.OutboxMessage;
-import com.platform.supply.domain.OutboxMessageRepository;
+import com.platform.supply.entities.outbox.OutboxMessage;
+import com.platform.supply.repositories.OutboxMessageRepository;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -12,7 +12,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 @RequiredArgsConstructor
-class OutboxEventWriter implements OutboxWriter {
+public class OutboxEventWriter implements OutboxWriter {
 
     private static final int PAYLOAD_VERSION = 1;
 

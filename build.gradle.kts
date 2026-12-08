@@ -23,6 +23,7 @@ repositories {
 
 dependencyManagement {
     imports {
+        mavenBom("io.awspring.cloud:spring-cloud-aws-dependencies:4.3.0-M1")
         mavenBom("software.amazon.awssdk:bom:2.60.0")
     }
 }
@@ -33,8 +34,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation("org.springframework.boot:spring-boot-starter-liquibase")
-    implementation("software.amazon.awssdk:sns")
-    implementation("software.amazon.awssdk:sqs")
+    implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
+    implementation("io.awspring.cloud:spring-cloud-aws-starter-sns")
     compileOnly("org.projectlombok:lombok")
     annotationProcessor("org.projectlombok:lombok")
     runtimeOnly("org.postgresql:postgresql")
@@ -59,7 +60,7 @@ tasks.named<GenerateTask>("openApiGenerate") {
     inputSpec = layout.projectDirectory.file("src/main/resources/openapi.yaml")
     outputDir = openApiOutputDir
     apiPackage = "com.platform.supply.api"
-    modelPackage = "com.platform.supply.api.model"
+    modelPackage = "com.platform.supply.dto"
     modelNameSuffix = "Dto"
     typeMappings = mapOf("DateTime" to "Instant")
     importMappings = mapOf("Instant" to "java.time.Instant")
