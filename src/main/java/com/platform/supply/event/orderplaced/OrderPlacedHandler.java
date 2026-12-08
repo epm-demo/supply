@@ -25,8 +25,7 @@ public class OrderPlacedHandler {
 
     private static final String ORDER_PLACED = "OrderPlaced";
     private static final int SUPPORTED_VERSION = 1;
-    private static final TypeReference<EventEnvelope<JsonNode>> ENVELOPE_TYPE = new TypeReference<>() {
-    };
+    private static final TypeReference<EventEnvelope<JsonNode>> ENVELOPE_TYPE = new TypeReference<>() {};
 
     private final JsonMapper jsonMapper;
     private final Validator validator;

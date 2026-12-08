@@ -68,8 +68,9 @@ public class OrderPlacedRecorder {
 
     private void store(OrderPlacedPayload order) {
         var purchaseOrder = new PurchaseOrder(order.sourceOrderId(), order.clientId());
-        order.lines().forEach(line -> purchaseOrder.addLine(
-                line.productId(), line.unitName(), line.coefficient(), line.quantity(), line.unitPrice()));
+        order.lines()
+                .forEach(line -> purchaseOrder.addLine(
+                        line.productId(), line.unitName(), line.coefficient(), line.quantity(), line.unitPrice()));
         orderRepository.saveAndFlush(purchaseOrder);
         log.atInfo()
                 .addKeyValue("event", LogEvent.ORDER_PLACED_STORED)

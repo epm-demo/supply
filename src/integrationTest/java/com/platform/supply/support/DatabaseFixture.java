@@ -38,10 +38,12 @@ public final class DatabaseFixture {
     public UUID insertClient(String externalId, UUID priceTypeId) {
         var id = UUID.randomUUID();
         var now = Timestamp.from(Instant.now());
-        jdbc.update("""
-                INSERT INTO client (id, external_id, name, email, address, price_type_id, created_at, updated_at, version)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
-                """, id, externalId, "Client " + externalId, externalId.toLowerCase() + "@example.com", "1 Test street",
+        jdbc.update(
+                """
+                        INSERT INTO client (id, external_id, name, email, address, price_type_id, created_at, updated_at, version)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+                        """,
+                id, externalId, "Client " + externalId, externalId.toLowerCase() + "@example.com", "1 Test street",
                 priceTypeId, now, now);
         return id;
     }
@@ -153,9 +155,7 @@ public final class DatabaseFixture {
         FAILED
     }
 
-    public record OrderRow(String sourceOrderId, UUID clientId, UUID productId, String status, Instant createdAt) {
-    }
+    public record OrderRow(String sourceOrderId, UUID clientId, UUID productId, String status, Instant createdAt) {}
 
-    public record OutboxRow(UUID id, String eventType, String payload, Optional<Instant> sentAt) {
-    }
+    public record OutboxRow(UUID id, String eventType, String payload, Optional<Instant> sentAt) {}
 }

@@ -129,7 +129,8 @@ class ClientApiIT extends IntegrationTest {
     }
 
     private Map<String, Object> newClient(String externalId) {
-        return Map.of("externalId", externalId, "name", "Corner shop", "email", externalId.toLowerCase() + "@example.com",
+        return Map.of("externalId", externalId, "name", "Corner shop", "email",
+                externalId.toLowerCase() + "@example.com",
                 "address", "1 Market street", "priceTypeId", priceTypeId.toString());
     }
 }

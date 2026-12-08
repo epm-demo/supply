@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 public class CategoryMapper {
 
     public CategoryDto toDto(Category category) {
-        return new CategoryDto(category.getId(), category.getExternalId(), category.getName(), category.getParentId().orElse(null));
+        return new CategoryDto(category.getId(), category.getExternalId(), category.getName(),
+                category.getParentId().orElse(null));
     }
 }

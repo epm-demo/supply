@@ -31,8 +31,8 @@ public class OutboxPublisher {
     private static final String EVENT_TYPE_ATTRIBUTE = "eventType";
     private static final String STRING_DATA_TYPE = "String";
     private static final String KMS_ERROR_CODE_PREFIX = "KMS";
-    private static final Set<String> TOPIC_WIDE_BAD_REQUEST_CODES =
-            Set.of("ExpiredToken", "ExpiredTokenException", "RequestExpired");
+    private static final Set<String> TOPIC_WIDE_BAD_REQUEST_CODES = Set.of("ExpiredToken", "ExpiredTokenException",
+            "RequestExpired");
 
     private final OutboxMessageRepository outboxRepository;
     private final SnsClient snsClient;

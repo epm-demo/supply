@@ -1,6 +1,5 @@
 package com.platform.supply.event.orderplaced;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -124,7 +123,8 @@ class OrderPlacedHandlerTest {
                 Named.of("no lines", envelope("OrderPlaced", 1, """
                         {"sourceOrderId":"%s","clientId":"%s","lines":[]}
                         """.formatted(SOURCE_ORDER_ID, CLIENT_ID))),
-                Named.of("blank sourceOrderId", envelope("OrderPlaced", 1, VALID_PAYLOAD.replace(SOURCE_ORDER_ID, " "))),
+                Named.of("blank sourceOrderId",
+                        envelope("OrderPlaced", 1, VALID_PAYLOAD.replace(SOURCE_ORDER_ID, " "))),
                 Named.of("zero quantity", withLineField("quantity", "2", "0")),
                 Named.of("quantity with four decimals", withLineField("quantity", "2", "1.2345")),
                 Named.of("coefficient with ten integer digits", withLineField("coefficient", "12", "1234567890")),

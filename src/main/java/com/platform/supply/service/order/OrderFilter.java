@@ -21,8 +21,8 @@ public record OrderFilter(
             conditions.add((order, query, criteria) -> criteria.equal(order.get(STATUS), status));
         }
         if (createdFrom != null) {
-            conditions.add((order, query, criteria) ->
-                    criteria.greaterThanOrEqualTo(order.get(CREATED_AT), createdFrom));
+            conditions
+                    .add((order, query, criteria) -> criteria.greaterThanOrEqualTo(order.get(CREATED_AT), createdFrom));
         }
         if (createdBefore != null) {
             conditions.add((order, query, criteria) -> criteria.lessThan(order.get(CREATED_AT), createdBefore));
