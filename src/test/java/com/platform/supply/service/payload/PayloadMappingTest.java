@@ -1,7 +1,7 @@
 package com.platform.supply.service.payload;
 
 import static com.platform.supply.fixture.EntityFixtures.BASE_UNIT_NAME;
-import static com.platform.supply.fixture.EntityFixtures.CURRENCY;
+import static com.platform.supply.fixture.EntityFixtures.CATEGORY_ID;
 import static com.platform.supply.fixture.EntityFixtures.PRODUCT_EXTERNAL_ID;
 import static com.platform.supply.fixture.EntityFixtures.PRODUCT_NAME;
 import static com.platform.supply.fixture.EntityFixtures.SOURCE_ORDER_ID;
@@ -15,10 +15,14 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
 class PayloadMappingTest {
 
+    private static final String CATEGORY_NAME = "Oils and fats";
     private static final UUID PRODUCT_ID = UUID.fromString("3c8a1f52-7d4e-4b19-a6c2-8e0f5d3b7a91");
     private static final UUID BASE_UNIT_ID = UUID.fromString("a1d46b3e-2c7f-4e91-8b05-6f3a9d2c7e12");
     private static final UUID BOX_UNIT_ID = UUID.fromString("b7c9e2f0-5a1d-4c38-9e67-0d4b8a3f1c54");
@@ -32,21 +36,24 @@ class PayloadMappingTest {
         addPersistedUnit(product, BOX_UNIT_ID, "box", "12.000000");
         product.setPrice(PRICE_TYPE_ID, new BigDecimal("850"));
 
-        var payload = ProductChangedPayload.from(product);
+        var payload = ProductChangedPayload.from(product, CATEGORY_NAME);
 
-        assertThat(payload).isEqualTo(new ProductChangedPayload(PRODUCT_ID, PRODUCT_EXTERNAL_ID, PRODUCT_NAME, true, 7L,
+        assertThat(payload).isEqualTo(new ProductChangedPayload(PRODUCT_ID, PRODUCT_EXTERNAL_ID, CATEGORY_ID,
+                CATEGORY_NAME, PRODUCT_NAME, 7L,
                 List.of(new ProductChangedPayload.Unit(BASE_UNIT_ID, BASE_UNIT_NAME, "1", true),
                         new ProductChangedPayload.Unit(BOX_UNIT_ID, "box", "12", false)),
                 List.of(new ProductChangedPayload.Price(PRICE_TYPE_ID, "850.00"))));
     }
 
     @Test
-    void clientChangedFrom_shouldCarryClientIdNameEmailAndPriceType_whenClientGiven() {
-        var client = persistedClient(CLIENT_ID, PRICE_TYPE_ID);
+    void productChangedFrom_shouldSerializeExactlyContractFields_whenProductGiven() {
+        var payload = ProductChangedPayload.from(persistedProduct(PRODUCT_ID, BASE_UNIT_ID, 7L), CATEGORY_NAME);
 
-        var payload = ClientChangedPayload.from(client);
+        var json = new JsonMapper().valueToTree(payload);
 
-        assertThat(payload).isEqualTo(new ClientChangedPayload(CLIENT_ID, "Corner store", "shop@example.com", PRICE_TYPE_ID));
+        assertThat(json.propertyNames()).containsExactlyInAnyOrder("productId", "externalId", "categoryId",
+                "categoryName", "name", "productVersion", "units", "prices");
+        assertThat(json.path("categoryId").asString()).isEqualTo(CATEGORY_ID.toString());
     }
 
     @Test
@@ -70,36 +77,20 @@ class PayloadMappingTest {
 
         var payload = OrderAcceptedPayload.from(order);
 
-        assertThat(payload).isEqualTo(new OrderAcceptedPayload(ORDER_ID, SOURCE_ORDER_ID, CLIENT_ID, CURRENCY, List.of(
+        assertThat(payload).isEqualTo(new OrderAcceptedPayload(ORDER_ID, SOURCE_ORDER_ID, CLIENT_ID, List.of(
                 new OrderAcceptedPayload.Line(PRODUCT_ID, "box", "12", "2", "10200.00"),
                 new OrderAcceptedPayload.Line(PRODUCT_ID, "bottle", "1", "0.5", "850.50"))));
     }
 
-    @Test
-    void orderRejectedFrom_shouldCarryStoredReason_whenOrderRejectedWithReason() {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "Out of season")
+    void orderRejectedFrom_shouldCarryStoredReason_whenOrderRejected(String reason) {
         var order = pendingOrder(ORDER_ID, CLIENT_ID, PRODUCT_ID);
-        order.reject("Out of season");
+        order.reject(reason);
 
         var payload = OrderRejectedPayload.from(order);
 
-        assertThat(payload).isEqualTo(new OrderRejectedPayload(ORDER_ID, SOURCE_ORDER_ID, CLIENT_ID, "Out of season"));
-    }
-
-    @Test
-    void orderRejectedFrom_shouldCarryNullReason_whenOrderRejectedWithoutReason() {
-        var order = pendingOrder(ORDER_ID, CLIENT_ID, PRODUCT_ID);
-        order.reject();
-
-        var payload = OrderRejectedPayload.from(order);
-
-        assertThat(payload.reason()).isNull();
-    }
-
-    @Test
-    void forUnstoredOrder_shouldHaveNullOrderIdAndEchoClientId_whenOrderNotStored() {
-        var payload = OrderRejectedPayload.forUnstoredOrder(SOURCE_ORDER_ID, CLIENT_ID, "Unknown client " + CLIENT_ID);
-
-        assertThat(payload).isEqualTo(
-                new OrderRejectedPayload(null, SOURCE_ORDER_ID, CLIENT_ID, "Unknown client " + CLIENT_ID));
+        assertThat(payload).isEqualTo(new OrderRejectedPayload(ORDER_ID, SOURCE_ORDER_ID, CLIENT_ID, reason));
     }
 }

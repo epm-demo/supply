@@ -1,7 +1,4 @@
 databaseChangeLog:
-  - include:
-      file: changes/001-initial-schema.sql
-      relativeToChangelogFile: true
-  - include:
-      file: changes/002-client-email.sql
+  - includeAll:
+      path: changes/
       relativeToChangelogFile: true

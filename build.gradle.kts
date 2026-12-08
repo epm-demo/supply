@@ -23,6 +23,7 @@ repositories {
 
 dependencyManagement {
     imports {
+        mavenBom("io.awspring.cloud:spring-cloud-aws-dependencies:4.3.0-M1")
         mavenBom("software.amazon.awssdk:bom:2.60.0")
     }
 }
@@ -33,22 +34,13 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation("org.springframework.boot:spring-boot-starter-liquibase")
-    implementation("software.amazon.awssdk:sns")
-    implementation("software.amazon.awssdk:sqs")
+    implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
+    implementation("io.awspring.cloud:spring-cloud-aws-starter-sns")
     compileOnly("org.projectlombok:lombok")
     annotationProcessor("org.projectlombok:lombok")
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
-    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
-    testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
-    testImplementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server-test")
-    testImplementation("org.springframework.security:spring-security-test")
-    testImplementation("org.springframework.boot:spring-boot-testcontainers")
-    testImplementation("org.testcontainers:testcontainers-postgresql")
-    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
-    testCompileOnly("org.projectlombok:lombok")
-    testAnnotationProcessor("org.projectlombok:lombok")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -59,7 +51,7 @@ tasks.named<GenerateTask>("openApiGenerate") {
     inputSpec = layout.projectDirectory.file("src/main/resources/openapi.yaml")
     outputDir = openApiOutputDir
     apiPackage = "com.platform.supply.api"
-    modelPackage = "com.platform.supply.api.model"
+    modelPackage = "com.platform.supply.dto"
     modelNameSuffix = "Dto"
     typeMappings = mapOf("DateTime" to "Instant")
     importMappings = mapOf("Instant" to "java.time.Instant")
@@ -101,6 +93,41 @@ jib {
     }
 }
 
-tasks.withType<Test> {
-    useJUnitPlatform()
+testing {
+    suites {
+        named<JvmTestSuite>("test") {
+            useJUnitJupiter()
+        }
+
+        register<JvmTestSuite>("integrationTest") {
+            useJUnitJupiter()
+            dependencies {
+                implementation(project())
+                implementation("org.springframework.boot:spring-boot-starter-test")
+                implementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+                implementation("org.testcontainers:testcontainers-postgresql")
+                implementation("org.awaitility:awaitility")
+            }
+            targets {
+                all {
+                    testTask.configure {
+                        shouldRunAfter(tasks.test)
+                    }
+                }
+            }
+        }
+    }
+}
+
+configurations {
+    named("integrationTestImplementation") {
+        extendsFrom(configurations.implementation.get())
+    }
+    named("integrationTestRuntimeOnly") {
+        extendsFrom(configurations.runtimeOnly.get())
+    }
+}
+
+tasks.named("check") {
+    dependsOn(testing.suites.named("integrationTest"))
 }

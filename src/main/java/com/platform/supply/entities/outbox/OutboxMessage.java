@@ -1,0 +1,56 @@
+package com.platform.supply.entities.outbox;
+
+import com.platform.supply.entities.BaseEntity;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+@Entity
+@Table(name = "outbox")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class OutboxMessage extends BaseEntity {
+
+    private static final int FAILURE_REASON_MAX_LENGTH = 500;
+
+    @Column(name = "event_type", nullable = false, updatable = false)
+    private String eventType;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "payload", nullable = false, updatable = false)
+    private String payload;
+
+    @Getter(AccessLevel.NONE)
+    @Column(name = "sent_at")
+    private Instant sentAt;
+
+    @Getter(AccessLevel.NONE)
+    @Column(name = "failed_at")
+    private Instant failedAt;
+
+    @Getter(AccessLevel.NONE)
+    @Column(name = "failure_reason", length = FAILURE_REASON_MAX_LENGTH)
+    private String failureReason;
+
+    public OutboxMessage(String eventType, String payload) {
+        this.eventType = eventType;
+        this.payload = payload;
+    }
+
+    public void markSent(Instant sentAt) {
+        this.sentAt = sentAt;
+    }
+
+    public void markFailed(Instant failedAt, String reason) {
+        this.failedAt = failedAt;
+        failureReason = reason.length() > FAILURE_REASON_MAX_LENGTH
+                ? reason.substring(0, FAILURE_REASON_MAX_LENGTH)
+                : reason;
+    }
+}
