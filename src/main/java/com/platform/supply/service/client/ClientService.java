@@ -30,6 +30,27 @@ public class ClientService {
 
     @Transactional
     public ClientDto createClient(ClientCreateRequestDto request) {
+        validate(request);
+        var client = clientRepository.save(toEntity(request));
+        outboxWriter.append(ClientChangedPayload.EVENT_TYPE, ClientChangedPayload.from(client));
+        logCreated(client);
+        return clientMapper.toDto(client);
+    }
+
+    public List<ClientDto> listClients() {
+        return clientRepository.findAll(Sort.by("name"))
+                .stream()
+                .map(clientMapper::toDto)
+                .toList();
+    }
+
+    public ClientDto getClient(UUID clientId) {
+        return clientRepository.findById(clientId)
+                .map(clientMapper::toDto)
+                .orElseThrow(() -> new ResourceNotFoundException("Client", clientId));
+    }
+
+    private void validate(ClientCreateRequestDto request) {
         if (clientRepository.existsByExternalId(request.getExternalId())) {
             throw new ResourceConflictException(
                     "Client with external id %s already exists".formatted(request.getExternalId()));
@@ -41,30 +62,18 @@ public class ClientService {
         if (!priceTypeRepository.existsById(request.getPriceTypeId())) {
             throw new ResourceNotFoundException("Price type", request.getPriceTypeId());
         }
-        var client = clientRepository.save(
-                new Client(request.getExternalId(), request.getName(), request.getEmail(), request.getAddress(),
-                        request.getPriceTypeId()));
-        outboxWriter.append(ClientChangedPayload.EVENT_TYPE, client.getId(), ClientChangedPayload.from(client));
+    }
+
+    private Client toEntity(ClientCreateRequestDto request) {
+        return new Client(request.getExternalId(), request.getName(), request.getEmail(), request.getAddress(),
+                request.getPriceTypeId());
+    }
+
+    private void logCreated(Client client) {
         log.atInfo()
                 .addKeyValue("event", LogEvent.CLIENT_CREATED)
                 .addKeyValue("clientId", client.getId())
                 .addKeyValue("externalId", client.getExternalId())
                 .log("Client created");
-        return clientMapper.toDto(client);
-    }
-
-    @Transactional(readOnly = true)
-    public List<ClientDto> listClients() {
-        return clientRepository.findAll(Sort.by("name"))
-                .stream()
-                .map(clientMapper::toDto)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public ClientDto getClient(UUID clientId) {
-        return clientRepository.findById(clientId)
-                .map(clientMapper::toDto)
-                .orElseThrow(() -> new ResourceNotFoundException("Client", clientId));
     }
 }

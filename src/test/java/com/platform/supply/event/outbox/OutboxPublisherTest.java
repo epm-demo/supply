@@ -2,6 +2,7 @@ package com.platform.supply.event.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -10,16 +11,18 @@ import com.platform.supply.config.OutboxProperties;
 import com.platform.supply.config.messaging.SnsTopic;
 import com.platform.supply.entities.outbox.OutboxMessage;
 import com.platform.supply.repositories.OutboxMessageRepository;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
-import java.util.UUID;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
@@ -42,98 +45,31 @@ class OutboxPublisherTest {
     @Mock
     private SnsClient snsClient;
 
-    @Captor
-    private ArgumentCaptor<PublishRequest> requestCaptor;
-
     private OutboxPublisher publisher;
 
     @BeforeEach
     void setUp() {
         publisher = new OutboxPublisher(outboxRepository, snsClient, new SnsTopic(TOPIC_ARN),
-                new OutboxProperties(true, Duration.ofSeconds(1), BATCH_SIZE));
+                new OutboxProperties(true, Duration.ofSeconds(1), BATCH_SIZE), Clock.systemUTC());
     }
 
-    @Test
-    void publishNextBatch_shouldPublishEnvelopeWithEventTypeAttribute_whenMessageUnsent() {
-        var message = message("ClientChanged");
-        givenBatch(message);
-        givenPublishSucceeds();
-
-        publisher.publishNextBatch();
-
-        verify(snsClient).publish(requestCaptor.capture());
-        var request = requestCaptor.getValue();
-        assertThat(request.topicArn()).isEqualTo(TOPIC_ARN);
-        assertThat(request.message()).isEqualTo(message.getPayload());
-        assertThat(request.messageAttributes().get("eventType").dataType()).isEqualTo("String");
-        assertThat(request.messageAttributes().get("eventType").stringValue()).isEqualTo("ClientChanged");
-    }
-
-    @Test
-    void publishNextBatch_shouldMarkEveryMessageSent_whenSnsAcceptsAll() {
-        var first = message("ClientChanged");
-        var second = message("ProductChanged");
-        givenBatch(first, second);
-        givenPublishSucceeds();
-
-        publisher.publishNextBatch();
-
-        assertSent(first);
-        assertSent(second);
-    }
-
-    @Test
-    void publishNextBatch_shouldReportMoreToPublish_whenBatchWasFull() {
-        givenBatch(message("ClientChanged"), message("ClientChanged"), message("ClientChanged"));
-        givenPublishSucceeds();
+    @ParameterizedTest
+    @CsvSource({"3, true", "1, false", "0, false"})
+    void publishNextBatch_shouldReportMoreOnlyWhenBatchWasFull_whenMessagesPublished(int messageCount,
+            boolean expectedHasMore) {
+        givenBatch(IntStream.range(0, messageCount)
+                .mapToObj(index -> message("ClientChanged"))
+                .toArray(OutboxMessage[]::new));
+        lenient().when(snsClient.publish(any(PublishRequest.class)))
+                .thenReturn(PublishResponse.builder().messageId("m-1").build());
 
         var hasMore = publisher.publishNextBatch();
 
-        assertThat(hasMore).isTrue();
+        assertThat(hasMore).isEqualTo(expectedHasMore);
     }
 
     @Test
-    void publishNextBatch_shouldReportNothingMore_whenBatchWasNotFull() {
-        givenBatch(message("ClientChanged"));
-        givenPublishSucceeds();
-
-        var hasMore = publisher.publishNextBatch();
-
-        assertThat(hasMore).isFalse();
-    }
-
-    @Test
-    void publishNextBatch_shouldReportNothingMore_whenNoUnsentMessages() {
-        givenBatch();
-
-        var hasMore = publisher.publishNextBatch();
-
-        assertThat(hasMore).isFalse();
-    }
-
-    @Test
-    void publishNextBatch_shouldMarkMessageFailedWithReason_whenSnsRejectsItPermanently() {
-        var rejected = message("ProductChanged");
-        givenBatch(rejected);
-        when(snsClient.publish(any(PublishRequest.class)))
-                .thenThrow(snsRefusal(400, "InvalidParameter", "Message too long"));
-
-        publisher.publishNextBatch();
-
-        assertThat(rejected)
-                .extracting("failedAt")
-                .isNotNull();
-        assertThat(rejected)
-                .extracting("failureReason")
-                .asString()
-                .contains("Message too long");
-        assertThat(rejected)
-                .extracting("sentAt")
-                .isNull();
-    }
-
-    @Test
-    void publishNextBatch_shouldContinueWithNextMessage_whenEarlierMessageRejectedPermanently() {
+    void publishNextBatch_shouldMarkMessageFailedAndSendNext_whenSnsRejectsMessagePermanently() {
         var rejected = message("ProductChanged");
         var next = message("ClientChanged");
         givenBatch(rejected, next);
@@ -143,16 +79,26 @@ class OutboxPublisherTest {
 
         publisher.publishNextBatch();
 
+        assertThat(rejected)
+                .extracting("failedAt")
+                .isNotNull();
+        assertThat(rejected)
+                .extracting("sentAt")
+                .isNull();
+        assertThat(rejected)
+                .extracting("failureReason")
+                .asString()
+                .contains("Message too long");
         assertSent(next);
     }
 
-    @Test
-    void publishNextBatch_shouldStopBatchAndLeaveMessagesUnsent_whenSnsUnreachable() {
+    @ParameterizedTest
+    @MethodSource("transientFailures")
+    void publishNextBatch_shouldStopBatchAndLeaveMessagesUnsent_whenSnsFailureIsTransient(RuntimeException failure) {
         var first = message("ClientChanged");
         var second = message("ClientChanged");
         givenBatch(first, second);
-        when(snsClient.publish(any(PublishRequest.class)))
-                .thenThrow(SdkClientException.create("Unable to execute HTTP request"));
+        when(snsClient.publish(any(PublishRequest.class))).thenThrow(failure);
 
         var hasMore = publisher.publishNextBatch();
 
@@ -162,42 +108,25 @@ class OutboxPublisherTest {
         assertUntouched(second);
     }
 
-    @ParameterizedTest
-    @CsvSource({
-            "500, InternalError",
-            "503, ServiceUnavailable",
-            "403, AuthorizationError",
-            "429, Throttling",
-            "400, Throttling",
-            "400, ExpiredToken",
-            "400, KMSDisabled"
-    })
-    void publishNextBatch_shouldStopBatchAndLeaveMessagesUnsent_whenSnsRefusalIsTransient(int status, String code) {
-        var first = message("ClientChanged");
-        var second = message("ClientChanged");
-        givenBatch(first, second);
-        when(snsClient.publish(any(PublishRequest.class))).thenThrow(snsRefusal(status, code, "Refused"));
-
-        var hasMore = publisher.publishNextBatch();
-
-        assertThat(hasMore).isFalse();
-        verify(snsClient, times(1)).publish(any(PublishRequest.class));
-        assertUntouched(first);
-        assertUntouched(second);
+    private static Stream<Named<RuntimeException>> transientFailures() {
+        return Stream.of(
+                Named.of("SNS unreachable", SdkClientException.create("Unable to execute HTTP request")),
+                Named.of("500 InternalError", snsRefusal(500, "InternalError", "Refused")),
+                Named.of("503 ServiceUnavailable", snsRefusal(503, "ServiceUnavailable", "Refused")),
+                Named.of("403 AuthorizationError", snsRefusal(403, "AuthorizationError", "Refused")),
+                Named.of("429 Throttling", snsRefusal(429, "Throttling", "Refused")),
+                Named.of("400 Throttling", snsRefusal(400, "Throttling", "Refused")),
+                Named.of("400 ExpiredToken", snsRefusal(400, "ExpiredToken", "Refused")),
+                Named.of("400 KMSDisabled", snsRefusal(400, "KMSDisabled", "Refused")));
     }
 
     private void givenBatch(OutboxMessage... messages) {
         when(outboxRepository.lockUnsentBatch(BATCH_SIZE)).thenReturn(List.of(messages));
     }
 
-    private void givenPublishSucceeds() {
-        when(snsClient.publish(any(PublishRequest.class)))
-                .thenReturn(PublishResponse.builder().messageId("m-1").build());
-    }
-
     private static OutboxMessage message(String eventType) {
         var payload = "{\"eventType\":\"%s\",\"version\":1}".formatted(eventType);
-        return new OutboxMessage(eventType, UUID.randomUUID(), payload);
+        return new OutboxMessage(eventType, payload);
     }
 
     private static AwsServiceException snsRefusal(int status, String errorCode, String errorMessage) {

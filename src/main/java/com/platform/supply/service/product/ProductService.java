@@ -20,7 +20,6 @@ import com.platform.supply.service.outbox.OutboxWriter;
 import com.platform.supply.service.payload.ProductChangedPayload;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,20 +40,11 @@ public class ProductService {
 
     @Transactional
     public ProductDto createProduct(ProductCreateRequestDto request) {
-        if (productRepository.existsByExternalId(request.getExternalId())) {
-            throw new ResourceConflictException(
-                    "Product with external id %s already exists".formatted(request.getExternalId()));
-        }
-        findCategory(request.getCategoryId());
-        var product = new Product(request.getExternalId(), request.getCategoryId(), request.getName(),
-                !Boolean.FALSE.equals(request.getActive()), request.getBaseUnitName());
-        productRepository.save(product);
+        validate(request);
+        var product = productRepository.save(toEntity(request));
+        productRepository.flush();
         appendChange(product);
-        log.atInfo()
-                .addKeyValue("event", LogEvent.PRODUCT_CREATED)
-                .addKeyValue("productId", product.getId())
-                .addKeyValue("externalId", product.getExternalId())
-                .log("Product created");
+        logCreated(product);
         return productMapper.toDto(product);
     }
 
@@ -68,16 +58,16 @@ public class ProductService {
 
     @Transactional(readOnly = true)
     public ProductDto getProduct(UUID productId) {
-        return productMapper.toDto(findProduct(productId));
+        return productMapper.toDto(getProductEntity(productId));
     }
 
     @Transactional
     public ProductDto updateProduct(UUID productId, ProductUpdateRequestDto request) {
-        var product = productRepository.findForUpdateById(productId)
-                .orElseThrow(() -> new ResourceNotFoundException("Product", productId));
-        var activeChanged = applyActive(product, Optional.ofNullable(request.getActive()));
-        var categoryChanged = applyCategory(product, Optional.ofNullable(request.getCategoryId()));
-        if (activeChanged || categoryChanged) {
+        var product = getProductEntity(productId);
+        if (isCategoryChange(product, request.getCategoryId())) {
+            getCategory(request.getCategoryId());
+            product.changeCategory(request.getCategoryId());
+            productRepository.flush();
             recordChange(product);
         }
         return productMapper.toDto(product);
@@ -85,84 +75,84 @@ public class ProductService {
 
     @Transactional
     public ProductUnitDto addUnit(UUID productId, ProductUnitRequestDto request) {
-        var coefficient = new BigDecimal(request.getCoefficient());
-        var product = findProductForChange(productId);
+        var product = getProductForChange(productId);
         requireUnitNameFree(product, request.getName());
-        var unit = product.addUnit(request.getName(), coefficient);
-        recordChange(product);
+        var unit = product.addUnit(request.getName(), new BigDecimal(request.getCoefficient()));
+        recordChildChange(product);
         return productMapper.toDto(unit);
     }
 
     @Transactional
     public ProductUnitDto changeUnit(UUID productId, UUID unitId, ProductUnitRequestDto request) {
         var coefficient = new BigDecimal(request.getCoefficient());
-        var product = findProductForChange(productId);
-        var unit = findUnit(product, unitId);
-        if (!unit.getName().equals(request.getName())) {
-            requireUnitNameFree(product, request.getName());
-        }
-        requireBaseCoefficientKept(unit, coefficient);
+        var product = getProductForChange(productId);
+        var unit = getUnit(product, unitId);
+        validateChange(product, unit, request.getName(), coefficient);
         product.changeUnit(unit, request.getName(), coefficient);
-        recordChange(product);
+        recordChildChange(product);
         return productMapper.toDto(unit);
     }
 
     @Transactional
     public void deleteUnit(UUID productId, UUID unitId) {
-        var product = findProductForChange(productId);
-        var unit = findUnit(product, unitId);
-        if (unit.isBase()) {
-            throw new ResourceConflictException("The base unit of product %s cannot be deleted".formatted(productId));
-        }
+        var product = getProductForChange(productId);
+        var unit = getUnit(product, unitId);
+        requireNotBase(product, unit);
         product.removeUnit(unit);
-        recordChange(product);
+        recordChildChange(product);
     }
 
     @Transactional
     public ProductPriceDto setPrice(UUID productId, UUID priceTypeId, ProductPriceRequestDto request) {
-        var price = new BigDecimal(request.getPrice());
-        var product = findProductForChange(productId);
-        if (!priceTypeRepository.existsById(priceTypeId)) {
-            throw new ResourceNotFoundException("Price type", priceTypeId);
-        }
-        var productPrice = product.setPrice(priceTypeId, price);
-        recordChange(product);
+        var product = getProductForChange(productId);
+        requirePriceTypeExists(priceTypeId);
+        var productPrice = product.setPrice(priceTypeId, new BigDecimal(request.getPrice()));
+        recordChildChange(product);
         return productMapper.toDto(productPrice);
     }
 
-    private boolean applyActive(Product product, Optional<Boolean> active) {
-        if (active.isEmpty() || active.get() == product.isActive()) {
-            return false;
+    private void validate(ProductCreateRequestDto request) {
+        if (productRepository.existsByExternalId(request.getExternalId())) {
+            throw new ResourceConflictException(
+                    "Product with external id %s already exists".formatted(request.getExternalId()));
         }
-        product.changeActive(active.get());
-        return true;
+        getCategory(request.getCategoryId());
     }
 
-    private boolean applyCategory(Product product, Optional<UUID> categoryId) {
-        if (categoryId.isEmpty() || categoryId.get().equals(product.getCategoryId())) {
-            return false;
-        }
-        findCategory(categoryId.get());
-        product.changeCategory(categoryId.get());
-        return true;
+    private Product toEntity(ProductCreateRequestDto request) {
+        return new Product(request.getExternalId(), request.getCategoryId(), request.getName(),
+                request.getBaseUnitName());
     }
 
-    private Category findCategory(UUID categoryId) {
+    private void validateChange(Product product, ProductUnit unit, String newName, BigDecimal newCoefficient) {
+        if (!unit.getName().equals(newName)) {
+            requireUnitNameFree(product, newName);
+        }
+        if (unit.isBase() && newCoefficient.compareTo(BigDecimal.ONE) != 0) {
+            throw new ResourceConflictException("The base unit coefficient must stay 1");
+        }
+    }
+
+    private boolean isCategoryChange(Product product, UUID categoryId) {
+        return !categoryId.equals(product.getCategoryId());
+    }
+
+    private Category getCategory(UUID categoryId) {
         return categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new ResourceNotFoundException("Category", categoryId));
     }
 
-    private Product findProduct(UUID productId) {
+    private Product getProductEntity(UUID productId) {
         return productRepository.findById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product", productId));
     }
 
-    private Product findProductForChange(UUID productId) {
+    private Product getProductForChange(UUID productId) {
         return productRepository.findForChangeById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product", productId));
     }
 
-    private ProductUnit findUnit(Product product, UUID unitId) {
+    private ProductUnit getUnit(Product product, UUID unitId) {
         return product.findUnit(unitId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product unit", unitId));
     }
@@ -174,10 +164,22 @@ public class ProductService {
         }
     }
 
-    private void requireBaseCoefficientKept(ProductUnit unit, BigDecimal coefficient) {
-        if (unit.isBase() && coefficient.compareTo(BigDecimal.ONE) != 0) {
-            throw new ResourceConflictException("The base unit coefficient must stay 1");
+    private void requireNotBase(Product product, ProductUnit unit) {
+        if (unit.isBase()) {
+            throw new ResourceConflictException(
+                    "The base unit of product %s cannot be deleted".formatted(product.getId()));
         }
+    }
+
+    private void requirePriceTypeExists(UUID priceTypeId) {
+        if (!priceTypeRepository.existsById(priceTypeId)) {
+            throw new ResourceNotFoundException("Price type", priceTypeId);
+        }
+    }
+
+    private void recordChildChange(Product product) {
+        productRepository.flush();
+        recordChange(product);
     }
 
     private void recordChange(Product product) {
@@ -189,9 +191,16 @@ public class ProductService {
     }
 
     private void appendChange(Product product) {
-        productRepository.flush();
-        var categoryName = findCategory(product.getCategoryId()).getName();
-        outboxWriter.append(ProductChangedPayload.EVENT_TYPE, product.getId(),
+        var categoryName = getCategory(product.getCategoryId()).getName();
+        outboxWriter.append(ProductChangedPayload.EVENT_TYPE,
                 ProductChangedPayload.from(product, categoryName));
+    }
+
+    private void logCreated(Product product) {
+        log.atInfo()
+                .addKeyValue("event", LogEvent.PRODUCT_CREATED)
+                .addKeyValue("productId", product.getId())
+                .addKeyValue("externalId", product.getExternalId())
+                .log("Product created");
     }
 }

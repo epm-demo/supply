@@ -1,11 +1,10 @@
 package com.platform.supply.entities.order;
 
+import com.platform.supply.entities.BaseEntity;
+import com.platform.supply.entities.Decimals;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -19,11 +18,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "order_line")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class OrderLine {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+public class OrderLine extends BaseEntity {
 
     @Getter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -36,13 +31,13 @@ public class OrderLine {
     @Column(name = "unit_name", nullable = false, updatable = false)
     private String unitName;
 
-    @Column(name = "coefficient", nullable = false, updatable = false, precision = 19, scale = 6)
+    @Column(name = "coefficient", nullable = false, updatable = false, precision = Decimals.QUANTITY_PRECISION, scale = Decimals.QUANTITY_SCALE)
     private BigDecimal coefficient;
 
-    @Column(name = "quantity", nullable = false, updatable = false, precision = 19, scale = 6)
+    @Column(name = "quantity", nullable = false, updatable = false, precision = Decimals.QUANTITY_PRECISION, scale = Decimals.QUANTITY_SCALE)
     private BigDecimal quantity;
 
-    @Column(name = "unit_price", nullable = false, updatable = false, precision = 19, scale = 2)
+    @Column(name = "unit_price", nullable = false, updatable = false, precision = Decimals.PRICE_PRECISION, scale = Decimals.PRICE_SCALE)
     private BigDecimal unitPrice;
 
     OrderLine(PurchaseOrder order, UUID productId, String unitName, BigDecimal coefficient, BigDecimal quantity,

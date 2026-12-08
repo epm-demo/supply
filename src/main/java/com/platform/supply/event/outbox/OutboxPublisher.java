@@ -5,6 +5,7 @@ import com.platform.supply.config.messaging.SnsTopic;
 import com.platform.supply.entities.outbox.OutboxMessage;
 import com.platform.supply.logging.LogEvent;
 import com.platform.supply.repositories.OutboxMessageRepository;
+import java.time.Clock;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -37,6 +38,7 @@ public class OutboxPublisher {
     private final SnsClient snsClient;
     private final SnsTopic topic;
     private final OutboxProperties properties;
+    private final Clock clock;
 
     @Transactional
     public boolean publishNextBatch() {
@@ -65,7 +67,7 @@ public class OutboxPublisher {
     private boolean tryPublish(OutboxMessage message) {
         try {
             snsClient.publish(toPublishRequest(message));
-            message.markSent();
+            message.markSent(clock.instant());
             return true;
         } catch (AwsServiceException e) {
             return settleRefusal(message, e);
@@ -96,7 +98,7 @@ public class OutboxPublisher {
                 .addKeyValue("statusCode", e.statusCode())
                 .setCause(e)
                 .log("SNS permanently rejected outbox message, marking it failed");
-        message.markFailed(e.getMessage());
+        message.markFailed(clock.instant(), e.getMessage());
         return true;
     }
 
@@ -125,5 +127,4 @@ public class OutboxPublisher {
                 .messageAttributes(Map.of(EVENT_TYPE_ATTRIBUTE, eventTypeAttribute))
                 .build();
     }
-
 }

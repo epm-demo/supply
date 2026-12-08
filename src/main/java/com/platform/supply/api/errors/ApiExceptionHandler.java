@@ -1,5 +1,6 @@
 package com.platform.supply.api.errors;
 
+import com.platform.supply.entities.order.OrderNotPendingException;
 import com.platform.supply.logging.LogEvent;
 import com.platform.supply.service.exceptions.InvalidOrderDecisionException;
 import com.platform.supply.service.exceptions.ResourceConflictException;
@@ -24,6 +25,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(ResourceConflictException.class)
     public ProblemDetail handleConflict(ResourceConflictException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
+    }
+
+    @ExceptionHandler(OrderNotPendingException.class)
+    public ProblemDetail handleOrderNotPending(OrderNotPendingException exception) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, exception.getMessage());
     }
 

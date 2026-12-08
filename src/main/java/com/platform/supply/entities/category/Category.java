@@ -1,10 +1,8 @@
 package com.platform.supply.entities.category;
 
+import com.platform.supply.entities.ExternalEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,14 +14,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "category")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Category {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-
-    @Column(name = "external_id", nullable = false, updatable = false)
-    private String externalId;
+public class Category extends ExternalEntity {
 
     @Column(name = "name", nullable = false, updatable = false)
     private String name;
@@ -33,7 +24,7 @@ public class Category {
     private UUID parentId;
 
     public Category(String externalId, String name, Optional<UUID> parentId) {
-        this.externalId = externalId;
+        super(externalId);
         this.name = name;
         this.parentId = parentId.orElse(null);
     }

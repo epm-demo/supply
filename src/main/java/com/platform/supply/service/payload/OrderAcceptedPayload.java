@@ -10,7 +10,6 @@ public record OrderAcceptedPayload(
         UUID orderId,
         String sourceOrderId,
         UUID clientId,
-        String currency,
         List<Line> lines) {
 
     public static final String EVENT_TYPE = "OrderAccepted";
@@ -20,7 +19,6 @@ public record OrderAcceptedPayload(
                 order.getId(),
                 order.getSourceOrderId(),
                 order.getClientId(),
-                order.getCurrency(),
                 order.getLines()
                         .stream()
                         .map(Line::from)

@@ -9,6 +9,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -19,22 +20,7 @@ class ApiExceptionHandlerTest {
             "ERROR: duplicate key value violates unique constraint \"uq_client_email\" Detail: Key (email)=(%s) already exists."
                     .formatted(EMAIL);
 
-
     private final ApiExceptionHandler handler = new ApiExceptionHandler();
-
-    @Test
-    void handleDataIntegrityViolation_shouldReturn409_whenUniqueConstraintViolated() {
-        var problem = handler.handleDataIntegrityViolation(new DataIntegrityViolationException("uq_client_email"));
-
-        assertThat(problem.getStatus()).isEqualTo(HttpStatus.CONFLICT.value());
-    }
-
-    @Test
-    void handleDataIntegrityViolation_shouldNotLeakConstraintName_whenUniqueConstraintViolated() {
-        var problem = handler.handleDataIntegrityViolation(new DataIntegrityViolationException("uq_client_email"));
-
-        assertThat(problem.getDetail()).doesNotContain("uq_client_email");
-    }
 
     @Test
     void handleDataIntegrityViolation_shouldLogConstraintNameWithoutEmail_whenUniqueConstraintViolated(
@@ -47,9 +33,10 @@ class ApiExceptionHandlerTest {
     }
 
     @Test
-    void handleDataIntegrityViolation_shouldNotExposeEmailInResponse_whenUniqueConstraintViolated() {
+    void handleDataIntegrityViolation_shouldReturn409WithoutEmailOrConstraintName_whenUniqueConstraintViolated() {
         var problem = handler.handleDataIntegrityViolation(emailViolation("uq_client_email"));
 
+        assertThat(problem.getStatus()).isEqualTo(HttpStatus.CONFLICT.value());
         assertThat(problem.toString())
                 .doesNotContain(EMAIL)
                 .doesNotContain("uq_client_email");
@@ -63,6 +50,13 @@ class ApiExceptionHandlerTest {
         assertThat(output.getAll())
                 .contains("unknown")
                 .doesNotContain(EMAIL);
+    }
+
+    @Test
+    void handleConcurrentModification_shouldReturn409_whenEntityChangedConcurrently() {
+        var problem = handler.handleConcurrentModification(new OptimisticLockingFailureException("stale version"));
+
+        assertThat(problem.getStatus()).isEqualTo(HttpStatus.CONFLICT.value());
     }
 
     private static DataIntegrityViolationException emailViolation(String constraintName) {

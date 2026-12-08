@@ -1,5 +1,6 @@
 package com.platform.supply.entities.product;
 
+import com.platform.supply.entities.Decimals;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
@@ -30,7 +31,7 @@ public class ProductPrice {
     @JoinColumn(name = "product_id", nullable = false, updatable = false)
     private Product product;
 
-    @Column(name = "price", nullable = false, precision = 19, scale = 2)
+    @Column(name = "price", nullable = false, precision = Decimals.PRICE_PRECISION, scale = Decimals.PRICE_SCALE)
     private BigDecimal price;
 
     ProductPrice(Product product, UUID priceTypeId) {

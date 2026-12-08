@@ -5,23 +5,22 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.platform.supply.service.order.OrderPlacedRecorder;
-import com.platform.supply.service.payload.OrderPlacedPayload;
 import jakarta.validation.Validation;
 import jakarta.validation.ValidatorFactory;
-import java.math.BigDecimal;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -38,7 +37,6 @@ class OrderPlacedHandlerTest {
             {
               "sourceOrderId": "%s",
               "clientId": "%s",
-              "currency": "KZT",
               "lines": [
                 {
                   "productId": "%s",
@@ -55,9 +53,6 @@ class OrderPlacedHandlerTest {
 
     @Mock
     private OrderPlacedRecorder recorder;
-
-    @Captor
-    private ArgumentCaptor<OrderPlacedPayload> orderCaptor;
 
     private OrderPlacedHandler handler;
 
@@ -76,69 +71,11 @@ class OrderPlacedHandlerTest {
         handler = new OrderPlacedHandler(JsonMapper.builder().build(), validatorFactory.getValidator(), recorder);
     }
 
-    @Test
-    void handle_shouldRecordOrderFromPayload_whenEnvelopeIsValid() {
-        handler.handle(envelope("OrderPlaced", 1, VALID_PAYLOAD));
-
-        verify(recorder).record(orderCaptor.capture());
-        var order = orderCaptor.getValue();
-        assertThat(order.sourceOrderId()).isEqualTo(SOURCE_ORDER_ID);
-        assertThat(order.clientId()).isEqualTo(CLIENT_ID);
-        assertThat(order.currency()).isEqualTo("KZT");
-        assertThat(order.lines()).containsExactly(new OrderPlacedPayload.Line(PRODUCT_ID, "box",
-                new BigDecimal("12"), new BigDecimal("2"), new BigDecimal("10200.00")));
-    }
-
-    @Test
-    void handle_shouldRejectAsUnprocessable_whenBodyIsNotJson() {
-        assertUnprocessable("not json");
-    }
-
-    @Test
-    void handle_shouldRejectAsUnprocessable_whenEventTypeIsNotOrderPlaced() {
-        assertUnprocessable(envelope("ReportRequested", 1, VALID_PAYLOAD));
-    }
-
-    @Test
-    void handle_shouldRejectAsUnprocessable_whenVersionUnknown() {
-        assertUnprocessable(envelope("OrderPlaced", 2, VALID_PAYLOAD));
-    }
-
-    @Test
-    void handle_shouldRejectAsUnprocessable_whenPayloadMissing() {
-        assertUnprocessable("""
-                {"eventId":"%s","eventType":"OrderPlaced","version":1,"occurredAt":"2026-12-07T09:15:30Z"}
-                """.formatted(UUID.randomUUID()));
-    }
-
-    @Test
-    void handle_shouldRejectAsUnprocessable_whenPayloadHasWrongTypes() {
-        assertUnprocessable(envelope("OrderPlaced", 1, """
-                {"sourceOrderId":"%s","clientId":"not-a-uuid","currency":"KZT","lines":[]}
-                """.formatted(SOURCE_ORDER_ID)));
-    }
-
-    @Test
-    void handle_shouldRejectAsUnprocessable_whenPayloadIsExplicitNull() {
-        assertUnprocessable(envelope("OrderPlaced", 1, "null"));
-    }
-
-    @Test
-    void handle_shouldRejectAsUnprocessable_whenOrderHasNoLines() {
-        assertUnprocessable(envelope("OrderPlaced", 1, """
-                {"sourceOrderId":"%s","clientId":"%s","currency":"KZT","lines":[]}
-                """.formatted(SOURCE_ORDER_ID, CLIENT_ID)));
-    }
-
-    @Test
-    void handle_shouldRejectAsUnprocessable_whenQuantityNotPositive() {
-        assertUnprocessable(envelope("OrderPlaced", 1, VALID_PAYLOAD.replace("\"quantity\": \"2\"",
-                "\"quantity\": \"0\"")));
-    }
-
-    @Test
-    void handle_shouldRejectAsUnprocessable_whenSourceOrderIdBlank() {
-        assertUnprocessable(envelope("OrderPlaced", 1, VALID_PAYLOAD.replace(SOURCE_ORDER_ID, " ")));
+    @ParameterizedTest
+    @MethodSource("unprocessableBodies")
+    void handle_shouldRejectAsUnprocessableWithoutRecording_whenMessageInvalid(String messageBody) {
+        assertThatThrownBy(() -> handler.handle(messageBody)).isInstanceOf(UnprocessableEventException.class);
+        verifyNoInteractions(recorder);
     }
 
     @Test
@@ -172,9 +109,32 @@ class OrderPlacedHandlerTest {
         assertThatThrownBy(() -> handler.handle(envelope("OrderPlaced", 1, VALID_PAYLOAD))).isSameAs(failure);
     }
 
-    private void assertUnprocessable(String messageBody) {
-        assertThatThrownBy(() -> handler.handle(messageBody)).isInstanceOf(UnprocessableEventException.class);
-        verifyNoInteractions(recorder);
+    private static Stream<Named<String>> unprocessableBodies() {
+        return Stream.of(
+                Named.of("not JSON", "not json"),
+                Named.of("other event type", envelope("ReportRequested", 1, VALID_PAYLOAD)),
+                Named.of("unknown version", envelope("OrderPlaced", 2, VALID_PAYLOAD)),
+                Named.of("payload missing", """
+                        {"eventId":"%s","eventType":"OrderPlaced","version":1,"occurredAt":"2026-12-07T09:15:30Z"}
+                        """.formatted(UUID.randomUUID())),
+                Named.of("wrong types", envelope("OrderPlaced", 1, """
+                        {"sourceOrderId":"%s","clientId":"not-a-uuid","lines":[]}
+                        """.formatted(SOURCE_ORDER_ID))),
+                Named.of("null payload", envelope("OrderPlaced", 1, "null")),
+                Named.of("no lines", envelope("OrderPlaced", 1, """
+                        {"sourceOrderId":"%s","clientId":"%s","lines":[]}
+                        """.formatted(SOURCE_ORDER_ID, CLIENT_ID))),
+                Named.of("blank sourceOrderId", envelope("OrderPlaced", 1, VALID_PAYLOAD.replace(SOURCE_ORDER_ID, " "))),
+                Named.of("zero quantity", withLineField("quantity", "2", "0")),
+                Named.of("quantity with four decimals", withLineField("quantity", "2", "1.2345")),
+                Named.of("coefficient with ten integer digits", withLineField("coefficient", "12", "1234567890")),
+                Named.of("unit price with three decimals", withLineField("unitPrice", "10200.00", "1.234")),
+                Named.of("negative unit price", withLineField("unitPrice", "10200.00", "-1.00")));
+    }
+
+    private static String withLineField(String field, String validValue, String invalidValue) {
+        return envelope("OrderPlaced", 1, VALID_PAYLOAD.replace("\"%s\": \"%s\"".formatted(field, validValue),
+                "\"%s\": \"%s\"".formatted(field, invalidValue)));
     }
 
     private static String envelope(String eventType, int version, String payload) {

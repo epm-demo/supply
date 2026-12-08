@@ -18,7 +18,6 @@ public class ProductMapper {
                 product.getExternalId(),
                 product.getCategoryId(),
                 product.getName(),
-                product.isActive(),
                 product.getVersion(),
                 product.getUnits()
                         .stream()

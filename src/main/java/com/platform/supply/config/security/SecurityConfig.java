@@ -1,8 +1,6 @@
 package com.platform.supply.config.security;
 
-import com.platform.supply.logging.CallerMdcFilter;
-import java.util.Collection;
-import java.util.Objects;
+import com.platform.supply.logging.UserMdcFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -25,7 +23,6 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SecurityConfig {
 
     private static final String JWKS_PATH = "/.well-known/jwks.json";
-    private static final String CLIENT_ID_CLAIM = "client_id";
     private static final String TOKEN_USE_CLAIM = "token_use";
     private static final String ACCESS_TOKEN_USE = "access";
 
@@ -35,7 +32,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(Customizer.withDefaults()))
-                .addFilterAfter(new CallerMdcFilter(), BearerTokenAuthenticationFilter.class)
+                .addFilterAfter(new UserMdcFilter(), BearerTokenAuthenticationFilter.class)
                 .build();
     }
 
@@ -44,14 +41,8 @@ public class SecurityConfig {
         var decoder = NimbusJwtDecoder.withJwkSetUri(properties.issuerUri() + JWKS_PATH).build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(properties.issuerUri()),
-                allowedClientIdValidator(properties.allowedClientIds()),
                 accessTokenUseValidator()));
         return decoder;
-    }
-
-    private static OAuth2TokenValidator<Jwt> allowedClientIdValidator(Collection<String> allowedClientIds) {
-        return new JwtClaimValidator<String>(
-                CLIENT_ID_CLAIM, clientId -> Objects.nonNull(clientId) && allowedClientIds.contains(clientId));
     }
 
     private static OAuth2TokenValidator<Jwt> accessTokenUseValidator() {

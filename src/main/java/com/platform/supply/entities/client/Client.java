@@ -1,11 +1,10 @@
 package com.platform.supply.entities.client;
 
+import com.platform.supply.entities.ExternalEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.validation.constraints.Email;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -15,18 +14,12 @@ import lombok.NoArgsConstructor;
 @Table(name = "client")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class Client {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-
-    @Column(name = "external_id", nullable = false, updatable = false)
-    private String externalId;
+public class Client extends ExternalEntity {
 
     @Column(name = "name", nullable = false, updatable = false)
     private String name;
 
+    @Email
     @Column(name = "email", nullable = false, updatable = false)
     private String email;
 
@@ -38,7 +31,7 @@ public class Client {
 
     public Client(String externalId, String name, String email, String address,
                   UUID priceTypeId) {
-        this.externalId = externalId;
+        super(externalId);
         this.name = name;
         this.email = email;
         this.address = address;

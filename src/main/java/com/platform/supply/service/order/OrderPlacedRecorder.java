@@ -1,6 +1,5 @@
 package com.platform.supply.service.order;
 
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.stream.Collectors.toCollection;
 import static java.util.stream.Collectors.toSet;
 
@@ -33,19 +32,15 @@ public class OrderPlacedRecorder {
 
     @Transactional
     public void record(OrderPlacedPayload order) {
-        if (orderRepository.existsBySourceOrderId(order.sourceOrderId())) {
-            log.atInfo()
-                    .addKeyValue("event", LogEvent.ORDER_PLACED_DUPLICATE_IGNORED)
-                    .addKeyValue("sourceOrderId", order.sourceOrderId())
-                    .log("Repeated OrderPlaced ignored");
+        if (isRecorded(order.sourceOrderId())) {
+            logDuplicateIgnored(order);
             return;
         }
         findUnknownReference(order).ifPresentOrElse(
-                reason -> reject(order.sourceOrderId(), order.clientId(), reason),
+                reason -> reject(order, reason),
                 () -> store(order));
     }
 
-    @Transactional(readOnly = true)
     public boolean isRecorded(String sourceOrderId) {
         return orderRepository.existsBySourceOrderId(sourceOrderId);
     }
@@ -72,7 +67,7 @@ public class OrderPlacedRecorder {
     }
 
     private void store(OrderPlacedPayload order) {
-        var purchaseOrder = new PurchaseOrder(order.sourceOrderId(), order.clientId(), order.currency());
+        var purchaseOrder = new PurchaseOrder(order.sourceOrderId(), order.clientId());
         order.lines().forEach(line -> purchaseOrder.addLine(
                 line.productId(), line.unitName(), line.coefficient(), line.quantity(), line.unitPrice()));
         orderRepository.saveAndFlush(purchaseOrder);
@@ -84,18 +79,21 @@ public class OrderPlacedRecorder {
                 .log("Order placed and stored as pending");
     }
 
-    private void reject(String sourceOrderId, UUID clientId, String reason) {
-        var payload = OrderRejectedPayload.forUnstoredOrder(sourceOrderId, clientId, reason);
-        outboxWriter.append(OrderRejectedPayload.EVENT_TYPE, unstoredOrderAggregateId(sourceOrderId), payload);
+    private void reject(OrderPlacedPayload order, String reason) {
+        var payload = OrderRejectedPayload.forUnstoredOrder(order.sourceOrderId(), order.clientId(), reason);
+        outboxWriter.append(OrderRejectedPayload.EVENT_TYPE, payload);
         log.atWarn()
                 .addKeyValue("event", LogEvent.ORDER_AUTO_REJECTED)
-                .addKeyValue("sourceOrderId", sourceOrderId)
-                .addKeyValue("clientId", clientId)
+                .addKeyValue("sourceOrderId", order.sourceOrderId())
+                .addKeyValue("clientId", order.clientId())
                 .addKeyValue("reason", reason)
                 .log("Order rejected automatically");
     }
 
-    private static UUID unstoredOrderAggregateId(String sourceOrderId) {
-        return UUID.nameUUIDFromBytes(sourceOrderId.getBytes(UTF_8));
+    private void logDuplicateIgnored(OrderPlacedPayload order) {
+        log.atInfo()
+                .addKeyValue("event", LogEvent.ORDER_PLACED_DUPLICATE_IGNORED)
+                .addKeyValue("sourceOrderId", order.sourceOrderId())
+                .log("Repeated OrderPlaced ignored");
     }
 }

@@ -1,11 +1,10 @@
 package com.platform.supply.entities.product;
 
+import com.platform.supply.entities.BaseEntity;
+import com.platform.supply.entities.Decimals;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -19,11 +18,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "product_unit")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class ProductUnit {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
+public class ProductUnit extends BaseEntity {
 
     @Getter(AccessLevel.NONE)
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -33,7 +28,7 @@ public class ProductUnit {
     @Column(name = "name", nullable = false)
     private String name;
 
-    @Column(name = "coefficient", nullable = false, precision = 19, scale = 6)
+    @Column(name = "coefficient", nullable = false, precision = Decimals.QUANTITY_PRECISION, scale = Decimals.QUANTITY_SCALE)
     private BigDecimal coefficient;
 
     @Column(name = "is_base", nullable = false, updatable = false)

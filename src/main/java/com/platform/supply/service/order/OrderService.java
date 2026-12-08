@@ -6,7 +6,6 @@ import com.platform.supply.dto.OrderStatusUpdateRequestDto;
 import com.platform.supply.entities.order.PurchaseOrder;
 import com.platform.supply.logging.LogEvent;
 import com.platform.supply.repositories.PurchaseOrderRepository;
-import com.platform.supply.service.exceptions.ResourceConflictException;
 import com.platform.supply.service.exceptions.ResourceNotFoundException;
 import com.platform.supply.service.outbox.OutboxWriter;
 import com.platform.supply.service.payload.OrderAcceptedPayload;
@@ -43,31 +42,39 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public OrderDto getOrder(UUID orderId) {
-        return orderRepository.findById(orderId)
-                .map(orderMapper::toDto)
-                .orElseThrow(() -> new ResourceNotFoundException(ORDER, orderId));
+        return orderMapper.toDto(getOrderEntity(orderId));
     }
 
     @Transactional
     public OrderDto decideOrder(UUID orderId, OrderStatusUpdateRequestDto request) {
         var decision = orderMapper.toDecision(request);
-        var order = orderRepository.findForUpdateById(orderId)
+        var order = getOrderEntity(orderId);
+        apply(decision, order);
+        return orderMapper.toDto(order);
+    }
+
+    private PurchaseOrder getOrderEntity(UUID orderId) {
+        return orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException(ORDER, orderId));
-        if (!order.isPending()) {
-            throw new ResourceConflictException(
-                    "Order %s is already %s and cannot be decided again".formatted(orderId, order.getStatus()));
-        }
+    }
+
+    private void apply(OrderDecision decision, PurchaseOrder order) {
         switch (decision.outcome()) {
             case ACCEPTED -> accept(order);
             case REJECTED -> reject(order, decision);
         }
-        return orderMapper.toDto(order);
     }
 
     private void accept(PurchaseOrder order) {
         order.accept();
+        outboxWriter.append(OrderAcceptedPayload.EVENT_TYPE, OrderAcceptedPayload.from(order));
         logDecision(order, LogEvent.ORDER_ACCEPTED, "Order accepted");
-        outboxWriter.append(OrderAcceptedPayload.EVENT_TYPE, order.getId(), OrderAcceptedPayload.from(order));
+    }
+
+    private void reject(PurchaseOrder order, OrderDecision decision) {
+        decision.rejectReason().ifPresentOrElse(order::reject, order::reject);
+        outboxWriter.append(OrderRejectedPayload.EVENT_TYPE, OrderRejectedPayload.from(order));
+        logDecision(order, LogEvent.ORDER_REJECTED, "Order rejected");
     }
 
     private void logDecision(PurchaseOrder order, LogEvent event, String message) {
@@ -76,11 +83,5 @@ public class OrderService {
                 .addKeyValue("orderId", order.getId())
                 .addKeyValue("sourceOrderId", order.getSourceOrderId())
                 .log(message);
-    }
-
-    private void reject(PurchaseOrder order, OrderDecision decision) {
-        decision.rejectReason().ifPresentOrElse(order::reject, order::reject);
-        logDecision(order, LogEvent.ORDER_REJECTED, "Order rejected");
-        outboxWriter.append(OrderRejectedPayload.EVENT_TYPE, order.getId(), OrderRejectedPayload.from(order));
     }
 }

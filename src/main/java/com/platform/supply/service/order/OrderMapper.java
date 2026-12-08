@@ -33,7 +33,6 @@ public class OrderMapper {
                 order.getSourceOrderId(),
                 order.getClientId(),
                 OrderStatusDto.valueOf(order.getStatus().name()),
-                order.getCurrency(),
                 order.getLines()
                         .stream()
                         .map(this::toDto)

@@ -13,7 +13,6 @@ public record ProductChangedPayload(
         UUID categoryId,
         String categoryName,
         String name,
-        boolean active,
         long productVersion,
         List<Unit> units,
         List<Price> prices) {
@@ -27,7 +26,6 @@ public record ProductChangedPayload(
                 product.getCategoryId(),
                 categoryName,
                 product.getName(),
-                product.isActive(),
                 product.getVersion(),
                 product.getUnits()
                         .stream()

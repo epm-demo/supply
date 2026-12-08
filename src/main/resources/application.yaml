@@ -41,7 +41,6 @@ logging:
 supply:
   security:
     issuer-uri: ${SUPPLY_JWT_ISSUER_URI:http://127.0.0.1:5000/us-east-1_supplylocal}
-    allowed-client-ids: ${SUPPLY_ALLOWED_CLIENT_IDS:supply-local-client}
   aws:
     topic-arn: ${SUPPLY_TOPIC_ARN:}
     topic-name: ${SUPPLY_TOPIC_NAME:events}

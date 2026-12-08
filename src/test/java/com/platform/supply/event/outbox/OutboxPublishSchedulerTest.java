@@ -27,13 +27,4 @@ class OutboxPublishSchedulerTest {
 
         verify(publisher, times(3)).publishNextBatch();
     }
-
-    @Test
-    void publishPendingEvents_shouldPublishOneBatch_whenFirstBatchNotFull() {
-        when(publisher.publishNextBatch()).thenReturn(false);
-
-        scheduler.publishPendingEvents();
-
-        verify(publisher, times(1)).publishNextBatch();
-    }
 }

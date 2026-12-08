@@ -15,7 +15,6 @@ public final class EntityFixtures {
     public static final String PRODUCT_NAME = "Sunflower oil 1 L";
     public static final String BASE_UNIT_NAME = "bottle";
     public static final String SOURCE_ORDER_ID = "SF-2026-000318";
-    public static final String CURRENCY = "KZT";
 
     private EntityFixtures() {
     }
@@ -26,7 +25,7 @@ public final class EntityFixtures {
     }
 
     public static Product persistedProduct(UUID productId, UUID baseUnitId, long version) {
-        var product = withId(new Product(PRODUCT_EXTERNAL_ID, CATEGORY_ID, PRODUCT_NAME, true, BASE_UNIT_NAME), productId);
+        var product = withId(new Product(PRODUCT_EXTERNAL_ID, CATEGORY_ID, PRODUCT_NAME, BASE_UNIT_NAME), productId);
         withId(product.getUnits().getFirst(), baseUnitId);
         ReflectionTestUtils.setField(product, "version", version);
         return product;
@@ -41,7 +40,7 @@ public final class EntityFixtures {
     }
 
     public static PurchaseOrder pendingOrder(UUID orderId, UUID clientId, UUID productId) {
-        var order = withId(new PurchaseOrder(SOURCE_ORDER_ID, clientId, CURRENCY), orderId);
+        var order = withId(new PurchaseOrder(SOURCE_ORDER_ID, clientId), orderId);
         order.addLine(productId, "box", new BigDecimal("12.000000"), new BigDecimal("2.000000"),
                 new BigDecimal("10200.00"));
         return order;

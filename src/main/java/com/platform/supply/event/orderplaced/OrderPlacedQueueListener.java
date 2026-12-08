@@ -20,11 +20,7 @@ public class OrderPlacedQueueListener {
         try {
             handler.handle(body);
         } catch (UnprocessableEventException e) {
-            log.atError()
-                    .addKeyValue("event", LogEvent.QUEUE_MESSAGE_UNPROCESSABLE)
-                    .addKeyValue("reason", e.getMessage())
-                    .setCause(e.getCause())
-                    .log("Message cannot be processed and is left for the dead-letter queue");
+            logUnprocessable(e);
             throw e;
         } catch (RuntimeException e) {
             log.atError()
@@ -33,5 +29,15 @@ public class OrderPlacedQueueListener {
                     .log("Message failed and is left for redelivery");
             throw e;
         }
+    }
+
+    private void logUnprocessable(UnprocessableEventException e) {
+        var entry = log.atError()
+                .addKeyValue("event", LogEvent.QUEUE_MESSAGE_UNPROCESSABLE)
+                .addKeyValue("reason", e.getMessage());
+        if (e.getCause() != null) {
+            entry = entry.setCause(e.getCause());
+        }
+        entry.log("Message cannot be processed and is left for the dead-letter queue");
     }
 }

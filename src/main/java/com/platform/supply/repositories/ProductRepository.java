@@ -13,7 +13,4 @@ public interface ProductRepository extends JpaRepository<Product, UUID> {
 
     @Lock(LockModeType.PESSIMISTIC_FORCE_INCREMENT)
     Optional<Product> findForChangeById(UUID id);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    Optional<Product> findForUpdateById(UUID id);
 }

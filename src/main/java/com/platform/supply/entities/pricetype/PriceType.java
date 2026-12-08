@@ -1,12 +1,9 @@
 package com.platform.supply.entities.pricetype;
 
+import com.platform.supply.entities.ExternalEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -15,14 +12,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "price_type")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-public class PriceType {
-
-    @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id;
-
-    @Column(name = "external_id", nullable = false, updatable = false)
-    private String externalId;
+public class PriceType extends ExternalEntity {
 
     @Column(name = "name", nullable = false, updatable = false)
     private String name;
@@ -31,7 +21,7 @@ public class PriceType {
     private boolean isDefault;
 
     public PriceType(String externalId, String name, boolean isDefault) {
-        this.externalId = externalId;
+        super(externalId);
         this.name = name;
         this.isDefault = isDefault;
     }
