@@ -1,0 +1,676 @@
+openapi: 3.0.3
+info:
+  title: Supply API
+  version: 1.0.0
+  description: >
+    API called by the supplier's external system to manage products, units, prices,
+    price types and clients, and to read and decide orders. All ids in paths and
+    bodies are Supply's internal UUIDs; `externalId` is the id from the supplier's
+    own system. Money, coefficients and quantities are decimal strings.
+    Errors are returned as `application/problem+json`.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+tags:
+  - name: Products
+  - name: PriceTypes
+  - name: Clients
+  - name: Orders
+paths:
+  /products:
+    post:
+      tags: [Products]
+      operationId: createProduct
+      summary: Create a product together with its base unit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductCreateRequest'
+      responses:
+        '201':
+          description: Product created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [Products]
+      operationId: listProducts
+      summary: List all products
+      responses:
+        '200':
+          description: All products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /products/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    get:
+      tags: [Products]
+      operationId: getProduct
+      summary: Get one product
+      responses:
+        '200':
+          description: The product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Products]
+      operationId: updateProduct
+      summary: Change whether the product is active
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUpdateRequest'
+      responses:
+        '200':
+          description: Product updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /products/{id}/units:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    post:
+      tags: [Products]
+      operationId: createProductUnit
+      summary: Add a non-base unit to a product
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUnitRequest'
+      responses:
+        '201':
+          description: Unit created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductUnit'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /products/{id}/units/{unitId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+      - name: unitId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Products]
+      operationId: updateProductUnit
+      summary: Replace a unit's name and coefficient
+      description: The base unit can be renamed but its coefficient must stay 1, otherwise 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUnitRequest'
+      responses:
+        '200':
+          description: Unit updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductUnit'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      tags: [Products]
+      operationId: deleteProductUnit
+      summary: Delete a non-base unit
+      description: Deleting the base unit returns 409.
+      responses:
+        '204':
+          description: Unit deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /products/{id}/prices/{priceTypeId}:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+      - name: priceTypeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags: [Products]
+      operationId: setProductPrice
+      summary: Create or replace the product's price per base unit for a price type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductPriceRequest'
+      responses:
+        '200':
+          description: Price stored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductPrice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /price-types:
+    post:
+      tags: [PriceTypes]
+      operationId: createPriceType
+      summary: Create a price type
+      description: At most one price type can be the default; creating a second default returns 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PriceTypeCreateRequest'
+      responses:
+        '201':
+          description: Price type created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceType'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [PriceTypes]
+      operationId: listPriceTypes
+      summary: List all price types
+      responses:
+        '200':
+          description: All price types
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PriceType'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /clients:
+    post:
+      tags: [Clients]
+      operationId: createClient
+      summary: Create a client
+      description: Returns 404 when the referenced price type does not exist.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientCreateRequest'
+      responses:
+        '201':
+          description: Client created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [Clients]
+      operationId: listClients
+      summary: List all clients
+      responses:
+        '200':
+          description: All clients
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Client'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /clients/{id}:
+    get:
+      tags: [Clients]
+      operationId: getClient
+      summary: Get one client
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The client
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /orders:
+    get:
+      tags: [Orders]
+      operationId: listOrders
+      summary: List orders, optionally filtered by status and creation time
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - name: from
+          in: query
+          required: false
+          description: Inclusive lower bound on the order's creation time, ISO-8601 UTC.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: Exclusive upper bound on the order's creation time, ISO-8601 UTC.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '200':
+          description: Matching orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /orders/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Orders]
+      operationId: getOrder
+      summary: Get one order with its lines
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Orders]
+      operationId: updateOrderStatus
+      summary: Accept or reject a pending order
+      description: >
+        Only a PENDING order can be decided; any other status returns 409.
+        `reason` is accepted only together with REJECTED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderStatusUpdateRequest'
+      responses:
+        '200':
+          description: Order decided
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ProductId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    BadRequest:
+      description: The request is malformed or fails validation
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: The bearer token is missing, invalid or issued to a client that is not allowed
+    NotFound:
+      description: The resource in the path, or one referenced by the body, does not exist
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: The request conflicts with the current state
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    ExternalId:
+      type: string
+      minLength: 1
+      maxLength: 100
+    Name:
+      type: string
+      minLength: 1
+      maxLength: 255
+    Coefficient:
+      type: string
+      description: Positive decimal, up to 6 fractional digits.
+      pattern: '^(?!0+(\.0+)?$)\d{1,13}(\.\d{1,6})?$'
+      example: '12'
+    Money:
+      type: string
+      description: Non-negative decimal, up to 2 fractional digits.
+      pattern: '^\d{1,17}(\.\d{1,2})?$'
+      example: '850.00'
+    ProductCreateRequest:
+      type: object
+      required: [externalId, name, baseUnitName]
+      properties:
+        externalId:
+          $ref: '#/components/schemas/ExternalId'
+        name:
+          $ref: '#/components/schemas/Name'
+        active:
+          type: boolean
+          default: true
+        baseUnitName:
+          $ref: '#/components/schemas/Name'
+    ProductUpdateRequest:
+      type: object
+      required: [active]
+      properties:
+        active:
+          type: boolean
+    Product:
+      type: object
+      required: [id, externalId, name, active, version, units, prices, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        externalId:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+        units:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductUnit'
+        prices:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProductPrice'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ProductUnitRequest:
+      type: object
+      required: [name, coefficient]
+      properties:
+        name:
+          $ref: '#/components/schemas/Name'
+        coefficient:
+          $ref: '#/components/schemas/Coefficient'
+    ProductUnit:
+      type: object
+      required: [id, name, coefficient, base]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        coefficient:
+          type: string
+        base:
+          type: boolean
+    ProductPriceRequest:
+      type: object
+      required: [price]
+      properties:
+        price:
+          $ref: '#/components/schemas/Money'
+    ProductPrice:
+      type: object
+      required: [priceTypeId, price]
+      properties:
+        priceTypeId:
+          type: string
+          format: uuid
+        price:
+          type: string
+          description: Price per base unit.
+    PriceTypeCreateRequest:
+      type: object
+      required: [externalId, name]
+      properties:
+        externalId:
+          $ref: '#/components/schemas/ExternalId'
+        name:
+          $ref: '#/components/schemas/Name'
+        isDefault:
+          type: boolean
+          default: false
+    PriceType:
+      type: object
+      required: [id, externalId, name, isDefault]
+      properties:
+        id:
+          type: string
+          format: uuid
+        externalId:
+          type: string
+        name:
+          type: string
+        isDefault:
+          type: boolean
+    ClientCreateRequest:
+      type: object
+      required: [externalId, name, address, priceTypeId]
+      properties:
+        externalId:
+          $ref: '#/components/schemas/ExternalId'
+        name:
+          $ref: '#/components/schemas/Name'
+        address:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        priceTypeId:
+          type: string
+          format: uuid
+    Client:
+      type: object
+      required: [id, externalId, name, address, priceTypeId]
+      properties:
+        id:
+          type: string
+          format: uuid
+        externalId:
+          type: string
+        name:
+          type: string
+        address:
+          type: string
+        priceTypeId:
+          type: string
+          format: uuid
+    OrderStatus:
+      type: string
+      enum: [PENDING, ACCEPTED, REJECTED]
+    OrderDecision:
+      type: string
+      enum: [ACCEPTED, REJECTED]
+    OrderStatusUpdateRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: '#/components/schemas/OrderDecision'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    Order:
+      type: object
+      required: [id, sourceOrderId, clientId, status, currency, lines, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sourceOrderId:
+          type: string
+        clientId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        rejectReason:
+          type: string
+        currency:
+          type: string
+          description: ISO 4217 code.
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderLine'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    OrderLine:
+      type: object
+      required: [id, productId, unitName, coefficient, quantity, unitPrice]
+      properties:
+        id:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        unitName:
+          type: string
+        coefficient:
+          type: string
+        quantity:
+          type: string
+        unitPrice:
+          type: string
+    Problem:
+      type: object
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri

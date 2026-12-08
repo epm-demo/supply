@@ -1,0 +1,56 @@
+spring:
+  application:
+    name: supply
+  datasource:
+    url: ${SUPPLY_DB_URL:jdbc:postgresql://localhost:5432/supply}
+    username: ${SUPPLY_DB_USERNAME:supply}
+    password: ${SUPPLY_DB_PASSWORD:supply}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_batch_fetch_size: 100
+        jdbc:
+          time_zone: UTC
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  mvc:
+    problemdetails:
+      enabled: true
+
+supply:
+  security:
+    issuer-uri: ${SUPPLY_JWT_ISSUER_URI:http://localhost:5000/us-east-1_supplylocal}
+    allowed-client-ids: ${SUPPLY_ALLOWED_CLIENT_IDS:supply-local-client}
+  aws:
+    endpoint: ${SUPPLY_AWS_ENDPOINT:http://localhost:5000}
+    region: ${SUPPLY_AWS_REGION:us-east-1}
+    access-key: ${SUPPLY_AWS_ACCESS_KEY_ID:test}
+    secret-key: ${SUPPLY_AWS_SECRET_ACCESS_KEY:test}
+    topic-arn: ${SUPPLY_TOPIC_ARN:}
+    topic-name: ${SUPPLY_TOPIC_NAME:events}
+    queue-name: ${SUPPLY_QUEUE_NAME:supply}
+  outbox:
+    enabled: ${SUPPLY_OUTBOX_ENABLED:true}
+    poll-interval: ${SUPPLY_OUTBOX_POLL_INTERVAL:1s}
+    batch-size: ${SUPPLY_OUTBOX_BATCH_SIZE:50}
+  consumer:
+    enabled: ${SUPPLY_CONSUMER_ENABLED:true}
+    poll-interval: ${SUPPLY_CONSUMER_POLL_INTERVAL:1s}
+    max-messages: ${SUPPLY_CONSUMER_MAX_MESSAGES:10}
+    wait-time: ${SUPPLY_CONSUMER_WAIT_TIME:10s}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+  jpa:
+    show-sql: true
+
+logging:
+  level:
+    com.platform.supply: DEBUG
+    org.springframework.security: DEBUG
