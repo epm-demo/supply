@@ -30,7 +30,7 @@ public class Client extends ExternalEntity {
     private UUID priceTypeId;
 
     public Client(String externalId, String name, String email, String address,
-                  UUID priceTypeId) {
+            UUID priceTypeId) {
         super(externalId);
         this.name = name;
         this.email = email;

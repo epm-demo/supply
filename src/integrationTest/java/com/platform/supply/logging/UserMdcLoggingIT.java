@@ -16,7 +16,8 @@ class UserMdcLoggingIT extends IntegrationTest {
 
     @Test
     void request_shouldLogCallerClientIdOnEveryLine_whenAuthenticated(CapturedOutput output) {
-        var result = post(Map.of("externalId", "SKU-MDC", "categoryId", categoryId, "name", "Sunflower oil 1 L", "baseUnitName", "bottle"), "/products");
+        var result = post(Map.of("externalId", "SKU-MDC", "categoryId", categoryId, "name", "Sunflower oil 1 L",
+                "baseUnitName", "bottle"), "/products");
 
         assertThat(result).hasStatus(HttpStatus.CREATED);
         assertThat(output.getAll().lines().filter(line -> line.contains("PRODUCT_CREATED")))

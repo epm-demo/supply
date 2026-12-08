@@ -106,7 +106,8 @@ class ProductServiceTest {
 
     private void givenCategoryExists() {
         when(categoryRepository.findById(CATEGORY_ID))
-                .thenReturn(Optional.of(withId(new Category("CAT-001", "Oils and fats", Optional.empty()), CATEGORY_ID)));
+                .thenReturn(
+                        Optional.of(withId(new Category("CAT-001", "Oils and fats", Optional.empty()), CATEGORY_ID)));
     }
 
     private ProductUnit addBox() {

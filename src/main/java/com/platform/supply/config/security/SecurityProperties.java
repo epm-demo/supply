@@ -6,5 +6,4 @@ import org.springframework.validation.annotation.Validated;
 
 @Validated
 @ConfigurationProperties("supply.security")
-public record SecurityProperties(@NotBlank String issuerUri) {
-}
+public record SecurityProperties(@NotBlank String issuerUri) {}

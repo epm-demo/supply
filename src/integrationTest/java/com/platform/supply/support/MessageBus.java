@@ -108,10 +108,10 @@ public final class MessageBus {
 
     private List<Message> receiveBatch(String queueName) {
         return sqsClient.receiveMessage(request -> request
-                        .queueUrl(queueUrls.get(queueName))
-                        .maxNumberOfMessages(MAX_MESSAGES_PER_RECEIVE)
-                        .messageAttributeNames("All")
-                        .waitTimeSeconds(0))
+                .queueUrl(queueUrls.get(queueName))
+                .maxNumberOfMessages(MAX_MESSAGES_PER_RECEIVE)
+                .messageAttributeNames("All")
+                .waitTimeSeconds(0))
                 .messages();
     }
 
@@ -124,8 +124,8 @@ public final class MessageBus {
     private String subscribe(String queueName, List<String> eventTypes) {
         var queueUrl = sqsClient.createQueue(request -> request.queueName(queueName)).queueUrl();
         var queueArn = sqsClient.getQueueAttributes(request -> request
-                        .queueUrl(queueUrl)
-                        .attributeNames(QueueAttributeName.QUEUE_ARN))
+                .queueUrl(queueUrl)
+                .attributeNames(QueueAttributeName.QUEUE_ARN))
                 .attributes()
                 .get(QueueAttributeName.QUEUE_ARN);
         snsClient.subscribe(request -> request

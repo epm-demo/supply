@@ -26,8 +26,8 @@ class OutboxWriterTest {
 
     private static final UUID CLIENT_ID = UUID.fromString("5d2b7e64-0c1f-4a8e-b3f9-7a6c2e9d1b40");
     private static final UUID PRICE_TYPE_ID = UUID.fromString("9f1e3a27-4b6d-4c5e-8a10-3e7f2d6b9c88");
-    private static final ClientChangedPayload CLIENT_CHANGED =
-            new ClientChangedPayload(CLIENT_ID, "Corner store", "shop@example.com", PRICE_TYPE_ID);
+    private static final ClientChangedPayload CLIENT_CHANGED = new ClientChangedPayload(CLIENT_ID, "Corner store",
+            "shop@example.com", PRICE_TYPE_ID);
 
     private static final Instant NOW = Instant.parse("2026-12-07T09:15:30Z");
 

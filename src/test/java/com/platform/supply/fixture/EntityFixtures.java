@@ -16,8 +16,7 @@ public final class EntityFixtures {
     public static final String BASE_UNIT_NAME = "bottle";
     public static final String SOURCE_ORDER_ID = "SF-2026-000318";
 
-    private EntityFixtures() {
-    }
+    private EntityFixtures() {}
 
     public static <T> T withId(T entity, UUID id) {
         ReflectionTestUtils.setField(entity, "id", id);
@@ -36,7 +35,8 @@ public final class EntityFixtures {
     }
 
     public static Client persistedClient(UUID clientId, UUID priceTypeId) {
-        return withId(new Client("CL-00042", "Corner store", "shop@example.com", "Main street 1", priceTypeId), clientId);
+        return withId(new Client("CL-00042", "Corner store", "shop@example.com", "Main street 1", priceTypeId),
+                clientId);
     }
 
     public static PurchaseOrder pendingOrder(UUID orderId, UUID clientId, UUID productId) {

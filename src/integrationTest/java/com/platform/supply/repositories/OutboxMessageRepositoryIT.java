@@ -3,7 +3,6 @@ package com.platform.supply.repositories;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.platform.supply.entities.outbox.OutboxMessage;
-import com.platform.supply.repositories.OutboxMessageRepository;
 import com.platform.supply.support.DatabaseFixture.OutboxState;
 import com.platform.supply.support.IntegrationTest;
 import java.util.List;

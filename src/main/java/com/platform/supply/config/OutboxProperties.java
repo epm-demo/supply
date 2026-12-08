@@ -11,5 +11,4 @@ import org.springframework.validation.annotation.Validated;
 public record OutboxProperties(
         boolean enabled,
         @NotNull Duration pollInterval,
-        @Positive int batchSize) {
-}
+        @Positive int batchSize) {}

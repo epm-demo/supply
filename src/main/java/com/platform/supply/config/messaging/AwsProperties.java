@@ -9,5 +9,4 @@ import org.springframework.validation.annotation.Validated;
 public record AwsProperties(
         String topicArn,
         @NotBlank String topicName,
-        @NotBlank String queueName) {
-}
+        @NotBlank String queueName) {}

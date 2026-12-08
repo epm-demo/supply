@@ -10,6 +10,5 @@ public final class Decimals {
     public static final int PRICE_SCALE = 2;
     public static final int PRICE_INTEGER_DIGITS = PRICE_PRECISION - PRICE_SCALE;
 
-    private Decimals() {
-    }
+    private Decimals() {}
 }

@@ -56,8 +56,7 @@ public final class TestTokenIssuer {
 
     public String token(UnaryOperator<JWTClaimsSet.Builder> customizer) {
         var now = Instant.now();
-        var claims = new JWTClaimsSet
-                .Builder()
+        var claims = new JWTClaimsSet.Builder()
                 .issuer(issuerUri)
                 .subject(CLIENT_ID)
                 .issueTime(Date.from(now))
@@ -69,8 +68,7 @@ public final class TestTokenIssuer {
     }
 
     private String sign(JWTClaimsSet claims) {
-        var header = new JWSHeader
-                .Builder(JWSAlgorithm.RS256)
+        var header = new JWSHeader.Builder(JWSAlgorithm.RS256)
                 .keyID(signingKey.getKeyID())
                 .build();
         var jwt = new SignedJWT(header, claims);

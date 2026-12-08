@@ -16,9 +16,8 @@ import org.springframework.http.HttpStatus;
 class ApiExceptionHandlerTest {
 
     private static final String EMAIL = "jane.doe@example.com";
-    private static final String DATABASE_MESSAGE =
-            "ERROR: duplicate key value violates unique constraint \"uq_client_email\" Detail: Key (email)=(%s) already exists."
-                    .formatted(EMAIL);
+    private static final String DATABASE_MESSAGE = "ERROR: duplicate key value violates unique constraint \"uq_client_email\" Detail: Key (email)=(%s) already exists."
+            .formatted(EMAIL);
 
     private final ApiExceptionHandler handler = new ApiExceptionHandler();
 
@@ -60,7 +59,8 @@ class ApiExceptionHandlerTest {
     }
 
     private static DataIntegrityViolationException emailViolation(String constraintName) {
-        var cause = new ConstraintViolationException(DATABASE_MESSAGE, new SQLException(DATABASE_MESSAGE), constraintName);
+        var cause = new ConstraintViolationException(DATABASE_MESSAGE, new SQLException(DATABASE_MESSAGE),
+                constraintName);
         return new DataIntegrityViolationException(DATABASE_MESSAGE, cause);
     }
 }

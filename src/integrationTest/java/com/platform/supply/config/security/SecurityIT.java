@@ -69,7 +69,8 @@ class SecurityIT extends IntegrationTest {
         return Stream.of(
                 arguments(named("id token", issuer.token(claims -> claims.claim("token_use", "id")))),
                 arguments(named("no token_use", issuer.token(claims -> claims.claim("token_use", null)))),
-                arguments(named("foreign issuer", issuer.token(claims -> claims.issuer("http://localhost/other-pool")))),
+                arguments(
+                        named("foreign issuer", issuer.token(claims -> claims.issuer("http://localhost/other-pool")))),
                 arguments(named("expired", issuer.token(claims -> claims
                         .issueTime(twoHoursAgo)
                         .expirationTime(hourAgo)))),

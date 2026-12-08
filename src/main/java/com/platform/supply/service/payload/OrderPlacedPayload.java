@@ -23,6 +23,5 @@ public record OrderPlacedPayload(
             @NotBlank @Size(max = 255) String unitName,
             @NotNull @Positive @Digits(integer = Decimals.QUANTITY_INTEGER_DIGITS, fraction = Decimals.QUANTITY_SCALE) BigDecimal coefficient,
             @NotNull @Positive @Digits(integer = Decimals.QUANTITY_INTEGER_DIGITS, fraction = Decimals.QUANTITY_SCALE) BigDecimal quantity,
-            @NotNull @PositiveOrZero @Digits(integer = Decimals.PRICE_INTEGER_DIGITS, fraction = Decimals.PRICE_SCALE) BigDecimal unitPrice) {
-    }
+            @NotNull @PositiveOrZero @Digits(integer = Decimals.PRICE_INTEGER_DIGITS, fraction = Decimals.PRICE_SCALE) BigDecimal unitPrice) {}
 }

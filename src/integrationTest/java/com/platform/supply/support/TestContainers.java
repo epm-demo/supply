@@ -23,8 +23,7 @@ final class TestContainers {
         Startables.deepStart(POSTGRES, MOTO).join();
     }
 
-    private TestContainers() {
-    }
+    private TestContainers() {}
 
     static String motoEndpoint() {
         return "http://" + MOTO.getHost() + ":" + MOTO.getMappedPort(MOTO_PORT);
