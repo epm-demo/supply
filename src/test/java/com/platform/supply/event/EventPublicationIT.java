@@ -92,15 +92,18 @@ class EventPublicationIT extends IntegrationTest {
     @Test
     void createClient_shouldDeliverClientChangedToStorefront_whenClientCreated() {
         var priceTypeId = database.insertPriceType("PT-RETAIL");
-        var client = body(post(Map.of("externalId", "CL-E2E-1", "name", "Corner shop",
+        var client = body(post(Map.of("externalId", "CL-E2E-1", "name", "Corner shop", "email", "e2e@example.com",
                 "address", "1 Market street", "priceTypeId", priceTypeId.toString()), "/clients"));
 
         publishOutbox();
 
         var payload = receiveSingle(MessageBus.STOREFRONT_QUEUE, CLIENT_CHANGED);
         assertThat(payload.path("clientId").asString()).isEqualTo(client.path("id").asString());
-        assertThat(payload.path("externalId").asString()).isEqualTo("CL-E2E-1");
+        assertThat(payload.path("name").asString()).isEqualTo("Corner shop");
+        assertThat(payload.path("email").asString()).isEqualTo("e2e@example.com");
         assertThat(payload.path("priceTypeId").asString()).isEqualTo(priceTypeId.toString());
+        assertThat(payload.propertyNames()).containsExactlyInAnyOrder("clientId", "name", "email", "priceTypeId");
+        assertThat(payload.has("externalId")).isFalse();
     }
 
     @Test

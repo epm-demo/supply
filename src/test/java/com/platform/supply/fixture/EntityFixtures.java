@@ -36,7 +36,7 @@ public final class EntityFixtures {
     }
 
     public static Client persistedClient(UUID clientId, UUID priceTypeId) {
-        return withId(new Client("CL-00042", "Corner store", "Main street 1", priceTypeId), clientId);
+        return withId(new Client("CL-00042", "Corner store", "shop@example.com", "Main street 1", priceTypeId), clientId);
     }
 
     public static PurchaseOrder pendingOrder(UUID orderId, UUID clientId, UUID productId) {

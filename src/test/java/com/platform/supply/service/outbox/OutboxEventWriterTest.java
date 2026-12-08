@@ -26,7 +26,7 @@ class OutboxEventWriterTest {
     private static final UUID CLIENT_ID = UUID.fromString("5d2b7e64-0c1f-4a8e-b3f9-7a6c2e9d1b40");
     private static final UUID PRICE_TYPE_ID = UUID.fromString("9f1e3a27-4b6d-4c5e-8a10-3e7f2d6b9c88");
     private static final ClientChangedPayload CLIENT_CHANGED =
-            new ClientChangedPayload(CLIENT_ID, "CL-00042", PRICE_TYPE_ID);
+            new ClientChangedPayload(CLIENT_ID, "Corner store", "shop@example.com", PRICE_TYPE_ID);
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
@@ -86,9 +86,9 @@ class OutboxEventWriterTest {
         writer.append(ClientChangedPayload.EVENT_TYPE, CLIENT_ID, CLIENT_CHANGED);
 
         var payload = savedEnvelope().get("payload");
-        assertThat(payload.propertyNames()).containsExactlyInAnyOrder("clientId", "externalId", "priceTypeId");
+        assertThat(payload.propertyNames()).containsExactlyInAnyOrder("clientId", "name", "email", "priceTypeId");
         assertThat(payload.get("clientId").asString()).isEqualTo(CLIENT_ID.toString());
-        assertThat(payload.get("externalId").asString()).isEqualTo("CL-00042");
+        assertThat(payload.get("email").asString()).isEqualTo("shop@example.com");
         assertThat(payload.get("priceTypeId").asString()).isEqualTo(PRICE_TYPE_ID.toString());
     }
 
