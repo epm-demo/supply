@@ -34,8 +34,8 @@ public final class DatabaseFixture {
 
     public UUID insertClient(String externalId, UUID priceTypeId) {
         var id = UUID.randomUUID();
-        jdbc.update("INSERT INTO client (id, external_id, name, address, price_type_id) VALUES (?, ?, ?, ?, ?)",
-                id, externalId, "Client " + externalId, "1 Test street", priceTypeId);
+        jdbc.update("INSERT INTO client (id, external_id, name, email, address, price_type_id) VALUES (?, ?, ?, ?, ?, ?)",
+                id, externalId, "Client " + externalId, externalId.toLowerCase() + "@example.com", "1 Test street", priceTypeId);
         return id;
     }
 

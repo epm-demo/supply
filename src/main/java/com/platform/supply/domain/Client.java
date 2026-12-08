@@ -27,15 +27,20 @@ public class Client {
     @Column(name = "name", nullable = false, updatable = false)
     private String name;
 
+    @Column(name = "email", nullable = false, updatable = false)
+    private String email;
+
     @Column(name = "address", nullable = false, updatable = false)
     private String address;
 
     @Column(name = "price_type_id", nullable = false, updatable = false)
     private UUID priceTypeId;
 
-    public Client(String externalId, String name, String address, UUID priceTypeId) {
+    public Client(String externalId, String name, String email, String address,
+                  UUID priceTypeId) {
         this.externalId = externalId;
         this.name = name;
+        this.email = email;
         this.address = address;
         this.priceTypeId = priceTypeId;
     }

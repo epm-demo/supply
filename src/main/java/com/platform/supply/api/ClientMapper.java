@@ -10,12 +10,12 @@ import org.springframework.stereotype.Component;
 class ClientMapper {
 
     NewClient toNewClient(ClientCreateRequestDto request) {
-        return new NewClient(request.getExternalId(), request.getName(), request.getAddress(),
-                request.getPriceTypeId());
+        return new NewClient(request.getExternalId(), request.getName(), request.getEmail(),
+                request.getAddress(), request.getPriceTypeId());
     }
 
     ClientDto toDto(Client client) {
-        return new ClientDto(client.getId(), client.getExternalId(), client.getName(), client.getAddress(),
-                client.getPriceTypeId());
+        return new ClientDto(client.getId(), client.getExternalId(), client.getName(), client.getEmail(),
+                client.getAddress(), client.getPriceTypeId());
     }
 }

@@ -26,11 +26,16 @@ public class ClientService {
             throw new ResourceConflictException(
                     "Client with external id %s already exists".formatted(newClient.externalId()));
         }
+        if (clientRepository.existsByEmail(newClient.email())) {
+            throw new ResourceConflictException(
+                    "Client with email %s already exists".formatted(newClient.email()));
+        }
         if (!priceTypeRepository.existsById(newClient.priceTypeId())) {
             throw new ResourceNotFoundException("Price type", newClient.priceTypeId());
         }
         var client = clientRepository.save(
-                new Client(newClient.externalId(), newClient.name(), newClient.address(), newClient.priceTypeId()));
+                new Client(newClient.externalId(), newClient.name(), newClient.email(), newClient.address(),
+                        newClient.priceTypeId()));
         outboxWriter.append(ClientChangedPayload.EVENT_TYPE, client.getId(), ClientChangedPayload.from(client));
         return client;
     }

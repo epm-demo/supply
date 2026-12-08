@@ -252,7 +252,7 @@ paths:
       tags: [Clients]
       operationId: createClient
       summary: Create a client
-      description: Returns 404 when the referenced price type does not exist.
+      description: Returns 404 when the referenced price type does not exist and 409 when the external id or the email is already taken.
       requestBody:
         required: true
         content:
@@ -567,12 +567,16 @@ components:
           type: boolean
     ClientCreateRequest:
       type: object
-      required: [externalId, name, address, priceTypeId]
+      required: [externalId, name, email, address, priceTypeId]
       properties:
         externalId:
           $ref: '#/components/schemas/ExternalId'
         name:
           $ref: '#/components/schemas/Name'
+        email:
+          type: string
+          format: email
+          maxLength: 255
         address:
           type: string
           minLength: 1
@@ -582,7 +586,7 @@ components:
           format: uuid
     Client:
       type: object
-      required: [id, externalId, name, address, priceTypeId]
+      required: [id, externalId, name, email, address, priceTypeId]
       properties:
         id:
           type: string
@@ -590,6 +594,8 @@ components:
         externalId:
           type: string
         name:
+          type: string
+        email:
           type: string
         address:
           type: string

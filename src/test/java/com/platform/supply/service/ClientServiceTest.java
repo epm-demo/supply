@@ -26,6 +26,7 @@ import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 
 @ExtendWith(MockitoExtension.class)
@@ -34,8 +35,8 @@ class ClientServiceTest {
     private static final UUID CLIENT_ID = UUID.fromString("5d2b7e64-0c1f-4a8e-b3f9-7a6c2e9d1b40");
     private static final UUID PRICE_TYPE_ID = UUID.fromString("9f1e3a27-4b6d-4c5e-8a10-3e7f2d6b9c88");
     private static final String EXTERNAL_ID = "CL-00042";
-    private static final NewClient NEW_CLIENT = new NewClient(EXTERNAL_ID, "Corner store", "Main street 1",
-            PRICE_TYPE_ID);
+    private static final NewClient NEW_CLIENT = new NewClient(EXTERNAL_ID, "Corner store", "shop@example.com",
+            "Main street 1", PRICE_TYPE_ID);
 
     @Mock
     private ClientRepository clientRepository;
@@ -64,6 +65,29 @@ class ClientServiceTest {
     }
 
     @Test
+    void createClient_shouldThrowConflict_whenEmailAlreadyExists() {
+        when(clientRepository.existsByExternalId(EXTERNAL_ID)).thenReturn(false);
+        when(clientRepository.existsByEmail("shop@example.com")).thenReturn(true);
+
+        assertThatThrownBy(() -> clientService.createClient(NEW_CLIENT))
+                .isInstanceOf(ResourceConflictException.class)
+                .hasMessageContaining("shop@example.com");
+        verify(clientRepository, never()).save(any());
+        verifyNoInteractions(outboxWriter);
+    }
+
+    @Test
+    void createClient_shouldPropagateIntegrityViolation_whenInsertHitsUniqueConstraintAfterCheck() {
+        when(clientRepository.existsByExternalId(EXTERNAL_ID)).thenReturn(false);
+        when(priceTypeRepository.existsById(PRICE_TYPE_ID)).thenReturn(true);
+        when(clientRepository.save(any(Client.class))).thenThrow(new DataIntegrityViolationException("uq_client_email"));
+
+        assertThatThrownBy(() -> clientService.createClient(NEW_CLIENT))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        verifyNoInteractions(outboxWriter);
+    }
+
+    @Test
     void createClient_shouldThrowNotFound_whenPriceTypeMissing() {
         when(clientRepository.existsByExternalId(EXTERNAL_ID)).thenReturn(false);
         when(priceTypeRepository.existsById(PRICE_TYPE_ID)).thenReturn(false);
@@ -84,6 +108,7 @@ class ClientServiceTest {
         assertThat(created.getId()).isEqualTo(CLIENT_ID);
         assertThat(created.getExternalId()).isEqualTo(EXTERNAL_ID);
         assertThat(created.getName()).isEqualTo("Corner store");
+        assertThat(created.getEmail()).isEqualTo("shop@example.com");
         assertThat(created.getAddress()).isEqualTo("Main street 1");
         assertThat(created.getPriceTypeId()).isEqualTo(PRICE_TYPE_ID);
     }
@@ -95,7 +120,7 @@ class ClientServiceTest {
         clientService.createClient(NEW_CLIENT);
 
         verify(outboxWriter).append(eq(ClientChangedPayload.EVENT_TYPE), eq(CLIENT_ID), payloadCaptor.capture());
-        assertThat(payloadCaptor.getValue()).isEqualTo(new ClientChangedPayload(CLIENT_ID, EXTERNAL_ID, PRICE_TYPE_ID));
+        assertThat(payloadCaptor.getValue()).isEqualTo(new ClientChangedPayload(CLIENT_ID, "Corner store", "shop@example.com", PRICE_TYPE_ID));
     }
 
     @Test

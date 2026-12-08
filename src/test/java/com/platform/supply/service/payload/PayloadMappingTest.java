@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class PayloadMappingTest {
 
@@ -40,12 +41,25 @@ class PayloadMappingTest {
     }
 
     @Test
-    void clientChangedFrom_shouldCarryClientIdExternalIdAndPriceType_whenClientGiven() {
+    void clientChangedFrom_shouldCarryClientIdNameEmailAndPriceType_whenClientGiven() {
         var client = persistedClient(CLIENT_ID, PRICE_TYPE_ID);
 
         var payload = ClientChangedPayload.from(client);
 
-        assertThat(payload).isEqualTo(new ClientChangedPayload(CLIENT_ID, "CL-00042", PRICE_TYPE_ID));
+        assertThat(payload).isEqualTo(new ClientChangedPayload(CLIENT_ID, "Corner store", "shop@example.com", PRICE_TYPE_ID));
+    }
+
+    @Test
+    void clientChangedFrom_shouldSerializeExactlyContractFields_whenClientGiven() {
+        var payload = ClientChangedPayload.from(persistedClient(CLIENT_ID, PRICE_TYPE_ID));
+
+        var json = new JsonMapper().valueToTree(payload);
+
+        assertThat(json.propertyNames()).containsExactlyInAnyOrder("clientId", "name", "email", "priceTypeId");
+        assertThat(json.path("clientId").asString()).isEqualTo(CLIENT_ID.toString());
+        assertThat(json.path("name").asString()).isEqualTo("Corner store");
+        assertThat(json.path("email").asString()).isEqualTo("shop@example.com");
+        assertThat(json.path("priceTypeId").asString()).isEqualTo(PRICE_TYPE_ID.toString());
     }
 
     @Test
