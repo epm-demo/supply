@@ -26,12 +26,16 @@ public final class DatabaseFixture {
     }
 
     public UUID insertPriceType(String externalId) {
+        return insertPriceType(externalId, false);
+    }
+
+    public UUID insertPriceType(String externalId, boolean isDefault) {
         var id = UUID.randomUUID();
         var now = Timestamp.from(Instant.now());
         jdbc.update("""
                 INSERT INTO price_type (id, external_id, name, is_default, created_at, updated_at, version)
-                VALUES (?, ?, ?, false, ?, ?, 0)
-                """, id, externalId, "Price type " + externalId, now, now);
+                VALUES (?, ?, ?, ?, ?, ?, 0)
+                """, id, externalId, "Price type " + externalId, isDefault, now, now);
         return id;
     }
 

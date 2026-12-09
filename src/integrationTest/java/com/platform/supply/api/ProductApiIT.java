@@ -1,6 +1,7 @@
 package com.platform.supply.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.platform.supply.support.IntegrationTest;
 import java.util.HashMap;
@@ -286,6 +287,24 @@ class ProductApiIT extends IntegrationTest {
                 UUID.randomUUID());
 
         assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void setPrice_shouldPublishDefaultPriceTypeFlag_whenPriceTypeIsDefault() {
+        var productId = createProduct("SKU-7004");
+        var defaultPriceTypeId = database.insertPriceType("PT-DEFAULT", true);
+        var otherPriceTypeId = database.insertPriceType("PT-RETAIL");
+
+        put(Map.of("price", "900.00"), "/products/{id}/prices/{priceTypeId}", productId, otherPriceTypeId);
+        put(Map.of("price", "850.00"), "/products/{id}/prices/{priceTypeId}", productId, defaultPriceTypeId);
+
+        var prices = productChangedPayloads().getLast().path("prices");
+        assertThat(prices.valueStream())
+                .extracting(price -> price.path("priceTypeId").asString(),
+                        price -> price.path("defaultPriceType").asBoolean())
+                .containsExactlyInAnyOrder(
+                        tuple(defaultPriceTypeId.toString(), true),
+                        tuple(otherPriceTypeId.toString(), false));
     }
 
     @Test
