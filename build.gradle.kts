@@ -157,9 +157,22 @@ val coverageExcludes = listOf(
 )
 
 val coverageClasses = files(sourceSets.main.map { main -> main.output.classesDirs.map { fileTree(it) { exclude(coverageExcludes) } } })
+    .builtBy(tasks.classes)
 val coverageExecutionData = fileTree(layout.buildDirectory.dir("jacoco")) { include("*.exec") }
 
+val checkCoverageInputs by tasks.registering {
+    dependsOn(tasks.classes)
+    mustRunAfter(tasks.test, tasks.named("integrationTest"))
+    doLast {
+        check(!coverageClasses.isEmpty) { "No compiled classes to measure coverage for" }
+        check(coverageExecutionData.files.any { it.length() > 0 }) {
+            "No JaCoCo execution data (*.exec) found in build/jacoco"
+        }
+    }
+}
+
 tasks.jacocoTestReport {
+    dependsOn(checkCoverageInputs)
     classDirectories.setFrom(coverageClasses)
     executionData.setFrom(coverageExecutionData)
     mustRunAfter(tasks.test, tasks.named("integrationTest"))
@@ -170,6 +183,7 @@ tasks.jacocoTestReport {
 }
 
 tasks.jacocoTestCoverageVerification {
+    dependsOn(checkCoverageInputs)
     classDirectories.setFrom(coverageClasses)
     executionData.setFrom(coverageExecutionData)
     mustRunAfter(tasks.test, tasks.named("integrationTest"))
