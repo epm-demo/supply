@@ -5,6 +5,12 @@ spring:
     url: ${SUPPLY_DB_URL:jdbc:postgresql://localhost:5432/supply}
     username: ${SUPPLY_DB_USERNAME:supply}
     password: ${SUPPLY_DB_PASSWORD:supply}
+    hikari:
+      connection-timeout: ${SUPPLY_DB_CONNECTION_TIMEOUT_MS:3000}
+      validation-timeout: ${SUPPLY_DB_VALIDATION_TIMEOUT_MS:2000}
+      data-source-properties:
+        connectTimeout: ${SUPPLY_DB_CONNECT_TIMEOUT_SECONDS:2}
+        socketTimeout: ${SUPPLY_DB_SOCKET_TIMEOUT_SECONDS:5}
   jpa:
     open-in-view: false
     hibernate:
