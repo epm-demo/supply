@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import com.platform.supply.repositories.ClientRepository;
 import com.platform.supply.repositories.ProductRepository;
 import com.platform.supply.repositories.PurchaseOrderRepository;
+import com.platform.supply.repositories.RejectedOrderPlacementRepository;
 import com.platform.supply.service.outbox.OutboxWriter;
 import com.platform.supply.service.payload.OrderPlacedPayload;
 import com.platform.supply.service.payload.OrderRejectedPayload;
@@ -51,6 +52,9 @@ class OrderPlacedRecorderTest {
 
     @Mock
     private ProductRepository productRepository;
+
+    @Mock
+    private RejectedOrderPlacementRepository rejectionRepository;
 
     @Mock
     private OutboxWriter outboxWriter;
