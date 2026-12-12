@@ -5,12 +5,15 @@ import com.platform.supply.logging.LogEvent;
 import com.platform.supply.service.exceptions.InvalidOrderDecisionException;
 import com.platform.supply.service.exceptions.ResourceConflictException;
 import com.platform.supply.service.exceptions.ResourceNotFoundException;
+import jakarta.persistence.PersistenceException;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -56,6 +59,19 @@ public class ApiExceptionHandler {
                 .log("Request violated a database constraint");
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                 "The request conflicts with existing data");
+    }
+
+    @ExceptionHandler({DataAccessException.class, TransactionException.class, PersistenceException.class})
+    public ProblemDetail handleDatabaseFailure(RuntimeException exception) {
+        if (!DatabaseConnectionFailures.isCausedByLostConnection(exception)) {
+            throw exception;
+        }
+        log.atError()
+                .addKeyValue("event", LogEvent.DATABASE_UNAVAILABLE)
+                .setCause(exception)
+                .log("Database unavailable, request answered with 503");
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
+                "The service is temporarily unavailable; retry later");
     }
 
     private static String constraintName(DataIntegrityViolationException exception) {

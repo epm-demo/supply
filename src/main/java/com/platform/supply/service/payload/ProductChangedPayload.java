@@ -6,6 +6,7 @@ import com.platform.supply.entities.product.ProductUnit;
 import com.platform.supply.service.format.DecimalStrings;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 public record ProductChangedPayload(
         UUID productId,
@@ -19,7 +20,8 @@ public record ProductChangedPayload(
 
     public static final String EVENT_TYPE = "ProductChanged";
 
-    public static ProductChangedPayload from(Product product, String categoryName) {
+    public static ProductChangedPayload from(
+            Product product, String categoryName, Predicate<UUID> isDefaultPriceType) {
         return new ProductChangedPayload(
                 product.getId(),
                 product.getExternalId(),
@@ -33,7 +35,7 @@ public record ProductChangedPayload(
                         .toList(),
                 product.getPrices()
                         .stream()
-                        .map(Price::from)
+                        .map(price -> Price.from(price, isDefaultPriceType.test(price.getPriceTypeId())))
                         .toList());
     }
 
@@ -44,10 +46,11 @@ public record ProductChangedPayload(
         }
     }
 
-    public record Price(UUID priceTypeId, String price) {
+    public record Price(UUID priceTypeId, String price, boolean defaultPriceType) {
 
-        public static Price from(ProductPrice price) {
-            return new Price(price.getPriceTypeId(), DecimalStrings.money(price.getPrice()));
+        public static Price from(ProductPrice price, boolean defaultPriceType) {
+            return new Price(
+                    price.getPriceTypeId(), DecimalStrings.money(price.getPrice()), defaultPriceType);
         }
     }
 }

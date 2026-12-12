@@ -2,6 +2,7 @@ package com.platform.supply.event.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -13,6 +14,8 @@ import com.platform.supply.entities.outbox.OutboxMessage;
 import com.platform.supply.repositories.OutboxMessageRepository;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -38,6 +41,9 @@ class OutboxPublisherTest {
 
     private static final String TOPIC_ARN = "arn:aws:sns:us-east-1:000000000000:events";
     private static final int BATCH_SIZE = 3;
+    private static final Instant NOW = Instant.parse("2026-12-12T10:00:00Z");
+    private static final Duration INITIAL_RETRY_DELAY = Duration.ofSeconds(5);
+    private static final Duration MAX_RETRY_DELAY = Duration.ofMinutes(5);
 
     @Mock
     private OutboxMessageRepository outboxRepository;
@@ -50,7 +56,9 @@ class OutboxPublisherTest {
     @BeforeEach
     void setUp() {
         publisher = new OutboxPublisher(outboxRepository, snsClient, new SnsTopic(TOPIC_ARN),
-                new OutboxProperties(true, Duration.ofSeconds(1), BATCH_SIZE), Clock.systemUTC());
+                new OutboxProperties(true, Duration.ofSeconds(1), BATCH_SIZE,
+                        new OutboxProperties.Retry(INITIAL_RETRY_DELAY, MAX_RETRY_DELAY)),
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @ParameterizedTest
@@ -108,6 +116,54 @@ class OutboxPublisherTest {
         assertUntouched(second);
     }
 
+    @ParameterizedTest
+    @MethodSource("transientFailures")
+    void publishNextBatch_shouldCountAttemptAndScheduleRetry_whenSnsFailureIsNotAboutMessage(
+            RuntimeException failure) {
+        var message = message("ClientChanged");
+        givenBatch(message);
+        when(snsClient.publish(any(PublishRequest.class))).thenThrow(failure);
+
+        publisher.publishNextBatch();
+
+        assertThat(message.getAttempts()).isEqualTo(1);
+        assertThat(message)
+                .extracting("nextAttemptAt")
+                .isEqualTo(NOW.plus(INITIAL_RETRY_DELAY));
+        assertUntouched(message);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, PT10S", "2, PT20S", "5, PT2M40S", "6, PT5M", "40, PT5M"})
+    void publishNextBatch_shouldDoubleRetryDelayUpToMax_whenMessageFailedBefore(int previousAttempts,
+            Duration expectedDelay) {
+        var message = messageWithAttempts(previousAttempts);
+        givenBatch(message);
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(snsRefusal(404, "NotFound", "Topic does not exist"));
+
+        publisher.publishNextBatch();
+
+        assertThat(message.getAttempts()).isEqualTo(previousAttempts + 1);
+        assertThat(message)
+                .extracting("nextAttemptAt")
+                .isEqualTo(NOW.plus(expectedDelay));
+    }
+
+    @Test
+    void publishNextBatch_shouldMarkMessageFailedWithoutRetry_whenSnsRejectsInvalidParameterValue() {
+        var message = message("ProductChanged");
+        givenBatch(message);
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(snsRefusal(400, "InvalidParameterValue", "Invalid parameter: Message too long"));
+
+        publisher.publishNextBatch();
+
+        assertThat(message)
+                .extracting("failedAt", "nextAttemptAt")
+                .containsExactly(NOW, null);
+    }
+
     private static Stream<Named<RuntimeException>> transientFailures() {
         return Stream.of(
                 Named.of("SNS unreachable", SdkClientException.create("Unable to execute HTTP request")),
@@ -117,16 +173,26 @@ class OutboxPublisherTest {
                 Named.of("429 Throttling", snsRefusal(429, "Throttling", "Refused")),
                 Named.of("400 Throttling", snsRefusal(400, "Throttling", "Refused")),
                 Named.of("400 ExpiredToken", snsRefusal(400, "ExpiredToken", "Refused")),
-                Named.of("400 KMSDisabled", snsRefusal(400, "KMSDisabled", "Refused")));
+                Named.of("400 KMSDisabled", snsRefusal(400, "KMSDisabled", "Refused")),
+                Named.of("404 NotFound topic", snsRefusal(404, "NotFound", "Topic does not exist")),
+                Named.of("400 InvalidParameter TopicArn", snsRefusal(400, "InvalidParameter",
+                        "Invalid parameter: TopicArn")));
     }
 
     private void givenBatch(OutboxMessage... messages) {
-        when(outboxRepository.lockUnsentBatch(BATCH_SIZE)).thenReturn(List.of(messages));
+        when(outboxRepository.lockDueBatch(any(), eq(BATCH_SIZE))).thenReturn(List.of(messages));
     }
 
     private static OutboxMessage message(String eventType) {
         var payload = "{\"eventType\":\"%s\",\"version\":1}".formatted(eventType);
         return new OutboxMessage(eventType, payload);
+    }
+
+    private static OutboxMessage messageWithAttempts(int attempts) {
+        var message = message("ClientChanged");
+        IntStream.range(0, attempts)
+                .forEach(attempt -> message.deferRetry(NOW));
+        return message;
     }
 
     private static AwsServiceException snsRefusal(int status, String errorCode, String errorMessage) {

@@ -2,11 +2,16 @@ package com.platform.supply.event.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.platform.supply.config.OutboxProperties;
+import com.platform.supply.config.messaging.SnsTopic;
+import com.platform.supply.repositories.OutboxMessageRepository;
 import com.platform.supply.support.DatabaseFixture.OutboxRow;
 import com.platform.supply.support.DatabaseFixture.OutboxState;
 import com.platform.supply.support.IntegrationTest;
 import com.platform.supply.support.MessageBus;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -17,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sqs.model.Message;
 
 class OutboxPublisherIT extends IntegrationTest {
@@ -24,12 +30,57 @@ class OutboxPublisherIT extends IntegrationTest {
     private static final String PRODUCT_CHANGED = "ProductChanged";
     private static final int CONCURRENT_ROW_COUNT = 200;
     private static final Duration CONCURRENCY_TIMEOUT = Duration.ofSeconds(10);
+    private static final String MISSING_TOPIC_ARN = "arn:aws:sns:us-east-1:000000000000:missing-topic";
+    private static final int SNS_MAX_MESSAGE_BYTES = 262_144;
 
     @Autowired
     private OutboxPublisher publisher;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private OutboxMessageRepository outboxRepository;
+
+    @Autowired
+    private SnsClient snsClient;
+
+    @Autowired
+    private OutboxProperties properties;
+
+    @Autowired
+    private Clock clock;
+
+    @Test
+    void publishNextBatch_shouldMarkRowFailed_whenSnsRefusesMessageAsTooLong() {
+        var outboxId = database.insertOutbox(PRODUCT_CHANGED, oversizedEnvelope(), OutboxState.UNSENT);
+
+        publisher.publishNextBatch();
+
+        var delivery = database.outboxDelivery(outboxId);
+        assertThat(delivery.failedAt()).isPresent();
+        assertThat(delivery.sentAt()).isEmpty();
+        assertThat(delivery.nextAttemptAt()).isEmpty();
+    }
+
+    @Test
+    void publishNextBatch_shouldKeepRowPendingAndScheduleRetry_whenTopicDoesNotExist() {
+        var outboxId = database.insertOutbox(PRODUCT_CHANGED, envelope(UUID.randomUUID()), OutboxState.UNSENT);
+        var publisherToMissingTopic = new OutboxPublisher(outboxRepository, snsClient, new SnsTopic(MISSING_TOPIC_ARN),
+                properties, clock);
+        var attemptedAt = clock.instant();
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(
+                status -> publisherToMissingTopic.publishNextBatch());
+
+        var delivery = database.outboxDelivery(outboxId);
+        assertThat(delivery.attempts()).isEqualTo(1);
+        assertThat(delivery.failedAt()).isEmpty();
+        assertThat(delivery.sentAt()).isEmpty();
+        assertThat(delivery.nextAttemptAt()).get()
+                .satisfies(next -> assertThat(next).isAfterOrEqualTo(
+                        attemptedAt.plus(properties.retry().initialDelay()).truncatedTo(ChronoUnit.MILLIS)));
+    }
 
     @Test
     void publishNextBatch_shouldSendEachRowOnce_whenTwoPublishersRunConcurrently() {
@@ -94,6 +145,13 @@ class OutboxPublisherIT extends IntegrationTest {
 
     private UUID eventId(Message message) {
         return UUID.fromString(json(message.body()).path("eventId").asString());
+    }
+
+    private static String oversizedEnvelope() {
+        return """
+                {"eventId":"%s","eventType":"ProductChanged","version":1,"occurredAt":"2026-12-07T09:15:30Z",\
+                "payload":{"name":"%s"}}
+                """.formatted(UUID.randomUUID(), "x".repeat(SNS_MAX_MESSAGE_BYTES)).strip();
     }
 
     private static String envelope(UUID eventId) {

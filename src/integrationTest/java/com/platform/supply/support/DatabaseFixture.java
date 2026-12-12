@@ -11,7 +11,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 public final class DatabaseFixture {
 
     private static final String TRUNCATE_ALL = """
-            TRUNCATE order_line, purchase_order, product_price, product_unit, client, price_type, product, category, outbox
+            TRUNCATE order_line, purchase_order, product_price, product_unit, client, price_type, product, category, outbox,
+                rejected_order_placement
             """;
 
     private final JdbcTemplate jdbc;
@@ -26,12 +27,16 @@ public final class DatabaseFixture {
     }
 
     public UUID insertPriceType(String externalId) {
+        return insertPriceType(externalId, false);
+    }
+
+    public UUID insertPriceType(String externalId, boolean isDefault) {
         var id = UUID.randomUUID();
         var now = Timestamp.from(Instant.now());
         jdbc.update("""
                 INSERT INTO price_type (id, external_id, name, is_default, created_at, updated_at, version)
-                VALUES (?, ?, ?, false, ?, ?, 0)
-                """, id, externalId, "Price type " + externalId, now, now);
+                VALUES (?, ?, ?, ?, ?, ?, 0)
+                """, id, externalId, "Price type " + externalId, isDefault, now, now);
         return id;
     }
 
@@ -113,6 +118,28 @@ public final class DatabaseFixture {
         return id;
     }
 
+    public UUID insertOutboxDueAt(String eventType, String envelope, Instant nextAttemptAt) {
+        var id = insertOutbox(eventType, envelope, OutboxState.UNSENT);
+        jdbc.update("UPDATE outbox SET attempts = 1, next_attempt_at = ? WHERE id = ?",
+                Timestamp.from(nextAttemptAt), id);
+        return id;
+    }
+
+    public OutboxDelivery outboxDelivery(UUID outboxId) {
+        return jdbc.queryForObject("""
+                SELECT attempts, next_attempt_at, sent_at, failed_at FROM outbox WHERE id = ?
+                """, (rs, rowNum) -> new OutboxDelivery(
+                rs.getInt("attempts"),
+                Optional.ofNullable(rs.getTimestamp("next_attempt_at")).map(Timestamp::toInstant),
+                Optional.ofNullable(rs.getTimestamp("sent_at")).map(Timestamp::toInstant),
+                Optional.ofNullable(rs.getTimestamp("failed_at")).map(Timestamp::toInstant)),
+                outboxId);
+    }
+
+    public List<String> rejectedOrderPlacementSourceOrderIds() {
+        return jdbc.queryForList("SELECT source_order_id FROM rejected_order_placement", String.class);
+    }
+
     private Instant nextOutboxCreatedAt() {
         var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         lastOutboxCreatedAt = now.isAfter(lastOutboxCreatedAt) ? now : lastOutboxCreatedAt.plus(1, ChronoUnit.MICROS);
@@ -156,6 +183,9 @@ public final class DatabaseFixture {
     }
 
     public record OrderRow(String sourceOrderId, UUID clientId, UUID productId, String status, Instant createdAt) {}
+
+    public record OutboxDelivery(int attempts, Optional<Instant> nextAttemptAt, Optional<Instant> sentAt,
+            Optional<Instant> failedAt) {}
 
     public record OutboxRow(UUID id, String eventType, String payload, Optional<Instant> sentAt) {}
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.platform.supply.entities.outbox.OutboxMessage;
 import com.platform.supply.support.DatabaseFixture.OutboxState;
 import com.platform.supply.support.IntegrationTest;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -33,7 +34,7 @@ class OutboxMessageRepositoryIT extends IntegrationTest {
     }
 
     @Test
-    void lockUnsentBatch_shouldReturnOnlyUnsentRows_whenSentAndFailedRowsExist() {
+    void lockDueBatch_shouldReturnOnlyUnsentRows_whenSentAndFailedRowsExist() {
         var unsentId = database.insertOutbox(EVENT_TYPE, ENVELOPE, OutboxState.UNSENT);
         database.insertOutbox(EVENT_TYPE, ENVELOPE, OutboxState.SENT);
         database.insertOutbox(EVENT_TYPE, ENVELOPE, OutboxState.FAILED);
@@ -44,7 +45,7 @@ class OutboxMessageRepositoryIT extends IntegrationTest {
     }
 
     @Test
-    void lockUnsentBatch_shouldReturnOldestRowsUpToBatchSize_whenMoreRowsUnsent() {
+    void lockDueBatch_shouldReturnOldestRowsUpToBatchSize_whenMoreRowsUnsent() {
         var ids = IntStream.range(0, 5)
                 .mapToObj(index -> database.insertOutbox(EVENT_TYPE, ENVELOPE, OutboxState.UNSENT))
                 .toList();
@@ -54,8 +55,19 @@ class OutboxMessageRepositoryIT extends IntegrationTest {
         assertThat(batch).containsExactlyElementsOf(ids.subList(0, 3));
     }
 
+    @Test
+    void lockDueBatch_shouldSkipRetriedRowUntilNextAttemptIsDue_whenRetryScheduled() {
+        var now = Instant.now();
+        var dueId = database.insertOutboxDueAt(EVENT_TYPE, ENVELOPE, now.minusSeconds(1));
+        database.insertOutboxDueAt(EVENT_TYPE, ENVELOPE, now.plusSeconds(60));
+
+        var ids = transaction.execute(status -> idsOf(repository.lockDueBatch(now, 10)));
+
+        assertThat(ids).containsExactly(dueId);
+    }
+
     private List<UUID> lockBatchIds(int batchSize) {
-        return transaction.execute(status -> idsOf(repository.lockUnsentBatch(batchSize)));
+        return transaction.execute(status -> idsOf(repository.lockDueBatch(Instant.now(), batchSize)));
     }
 
     private static List<UUID> idsOf(List<OutboxMessage> messages) {

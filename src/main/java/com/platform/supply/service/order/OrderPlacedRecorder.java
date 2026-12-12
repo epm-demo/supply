@@ -4,11 +4,13 @@ import static java.util.stream.Collectors.toCollection;
 import static java.util.stream.Collectors.toSet;
 
 import com.platform.supply.entities.order.PurchaseOrder;
+import com.platform.supply.entities.order.RejectedOrderPlacement;
 import com.platform.supply.entities.product.Product;
 import com.platform.supply.logging.LogEvent;
 import com.platform.supply.repositories.ClientRepository;
 import com.platform.supply.repositories.ProductRepository;
 import com.platform.supply.repositories.PurchaseOrderRepository;
+import com.platform.supply.repositories.RejectedOrderPlacementRepository;
 import com.platform.supply.service.outbox.OutboxWriter;
 import com.platform.supply.service.payload.OrderPlacedPayload;
 import com.platform.supply.service.payload.OrderRejectedPayload;
@@ -26,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrderPlacedRecorder {
 
     private final PurchaseOrderRepository orderRepository;
+    private final RejectedOrderPlacementRepository rejectionRepository;
     private final ClientRepository clientRepository;
     private final ProductRepository productRepository;
     private final OutboxWriter outboxWriter;
@@ -42,7 +45,8 @@ public class OrderPlacedRecorder {
     }
 
     public boolean isRecorded(String sourceOrderId) {
-        return orderRepository.existsBySourceOrderId(sourceOrderId);
+        return orderRepository.existsBySourceOrderId(sourceOrderId)
+                || rejectionRepository.existsBySourceOrderId(sourceOrderId);
     }
 
     private Optional<String> findUnknownReference(OrderPlacedPayload order) {
@@ -81,6 +85,7 @@ public class OrderPlacedRecorder {
     }
 
     private void reject(OrderPlacedPayload order, String reason) {
+        rejectionRepository.saveAndFlush(new RejectedOrderPlacement(order.sourceOrderId(), order.clientId(), reason));
         var payload = OrderRejectedPayload.forUnstoredOrder(order.sourceOrderId(), order.clientId(), reason);
         outboxWriter.append(OrderRejectedPayload.EVENT_TYPE, payload);
         log.atWarn()

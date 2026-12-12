@@ -6,11 +6,16 @@ import static org.awaitility.Awaitility.await;
 import com.platform.supply.support.IntegrationTest;
 import com.platform.supply.support.MessageBus;
 import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
 class OrderPlacedConsumerIT extends IntegrationTest {
@@ -18,6 +23,7 @@ class OrderPlacedConsumerIT extends IntegrationTest {
     private static final String ORDER_PLACED = "OrderPlaced";
     private static final String ORDER_REJECTED = "OrderRejected";
     private static final Duration UNSETTLED_OBSERVATION = Duration.ofSeconds(3);
+    private static final int REDELIVERY_COUNT = 3;
 
     private UUID clientId;
     private UUID productId;
@@ -78,6 +84,39 @@ class OrderPlacedConsumerIT extends IntegrationTest {
         assertThat(payload.path("sourceOrderId").asString()).isEqualTo("SF-2026-000321");
         assertThat(payload.path("orderId").isNull()).isTrue();
         assertThat(database.countRows("purchase_order")).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"client", "product"})
+    void consume_shouldRejectOnce_whenSameEventWithUnknownReferenceDeliveredThreeTimes(String unknownReference) {
+        var sourceOrderId = "SF-2026-000322-" + unknownReference;
+        var event = "client".equals(unknownReference)
+                ? orderPlaced(sourceOrderId, UUID.randomUUID(), productId)
+                : orderPlaced(sourceOrderId, clientId, UUID.randomUUID());
+
+        IntStream.range(0, REDELIVERY_COUNT)
+                .forEach(delivery -> bus.publish(ORDER_PLACED, event));
+
+        awaitSupplyQueueDrained();
+        assertThat(database.outboxRows(ORDER_REJECTED))
+                .singleElement()
+                .satisfies(row -> assertThat(json(row.payload()).path("payload").path("sourceOrderId").asString())
+                        .isEqualTo(sourceOrderId));
+        assertThat(database.rejectedOrderPlacementSourceOrderIds()).containsExactly(sourceOrderId);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ACCEPTED, OrderAccepted", "REJECTED, OrderRejected"})
+    void patchOrder_shouldPublishSourceOrderIdFromOrderPlaced_whenSupplierDecides(String status, String eventType) {
+        bus.publish(ORDER_PLACED, orderPlaced("SF-2026-000323", clientId, productId));
+        var orderId = awaitSingleOrder().path("id").asString();
+
+        patch(Map.of("status", status), "/orders/{id}", orderId);
+
+        assertThat(database.outboxRows(eventType))
+                .singleElement()
+                .satisfies(row -> assertThat(json(row.payload()).path("payload").path("sourceOrderId").asString())
+                        .isEqualTo("SF-2026-000323"));
     }
 
     @Test
