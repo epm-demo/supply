@@ -494,8 +494,10 @@ components:
       maxLength: 100
     Name:
       type: string
+      description: Must contain at least one non-whitespace character.
       minLength: 1
       maxLength: 255
+      pattern: '^\s*\S[\s\S]*$'
     Coefficient:
       type: string
       description: Positive decimal, up to 9 integer and 3 fractional digits.
