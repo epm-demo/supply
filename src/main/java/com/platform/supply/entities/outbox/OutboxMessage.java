@@ -38,6 +38,13 @@ public class OutboxMessage extends BaseEntity {
     @Column(name = "failure_reason", length = FAILURE_REASON_MAX_LENGTH)
     private String failureReason;
 
+    @Column(name = "attempts", nullable = false)
+    private int attempts;
+
+    @Getter(AccessLevel.NONE)
+    @Column(name = "next_attempt_at")
+    private Instant nextAttemptAt;
+
     public OutboxMessage(String eventType, String payload) {
         this.eventType = eventType;
         this.payload = payload;
@@ -47,7 +54,13 @@ public class OutboxMessage extends BaseEntity {
         this.sentAt = sentAt;
     }
 
+    public void deferRetry(Instant nextAttemptAt) {
+        attempts++;
+        this.nextAttemptAt = nextAttemptAt;
+    }
+
     public void markFailed(Instant failedAt, String reason) {
+        attempts++;
         this.failedAt = failedAt;
         failureReason = reason.length() > FAILURE_REASON_MAX_LENGTH
                 ? reason.substring(0, FAILURE_REASON_MAX_LENGTH)

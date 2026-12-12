@@ -7,17 +7,13 @@ import com.platform.supply.logging.LogEvent;
 import com.platform.supply.repositories.OutboxMessageRepository;
 import java.time.Clock;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
-import software.amazon.awssdk.awscore.exception.AwsServiceException;
-import software.amazon.awssdk.core.exception.SdkClientException;
-import software.amazon.awssdk.http.HttpStatusCode;
+import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
@@ -30,9 +26,6 @@ public class OutboxPublisher {
 
     private static final String EVENT_TYPE_ATTRIBUTE = "eventType";
     private static final String STRING_DATA_TYPE = "String";
-    private static final String KMS_ERROR_CODE_PREFIX = "KMS";
-    private static final Set<String> TOPIC_WIDE_BAD_REQUEST_CODES = Set.of("ExpiredToken", "ExpiredTokenException",
-            "RequestExpired");
 
     private final OutboxMessageRepository outboxRepository;
     private final SnsClient snsClient;
@@ -42,7 +35,7 @@ public class OutboxPublisher {
 
     @Transactional
     public boolean publishNextBatch() {
-        var batch = outboxRepository.lockUnsentBatch(properties.batchSize());
+        var batch = outboxRepository.lockDueBatch(clock.instant(), properties.batchSize());
         var published = 0;
         for (var message : batch) {
             if (!tryPublish(message)) {
@@ -69,51 +62,48 @@ public class OutboxPublisher {
             snsClient.publish(toPublishRequest(message));
             message.markSent(clock.instant());
             return true;
-        } catch (AwsServiceException e) {
-            return settleRefusal(message, e);
-        } catch (SdkClientException e) {
-            log.atWarn()
-                    .addKeyValue("event", LogEvent.OUTBOX_PUBLISH_DEFERRED)
-                    .addKeyValue("outboxMessageId", message.getId())
-                    .setCause(e)
-                    .log("SNS unreachable, outbox message left for the next run");
-            return false;
+        } catch (SdkException e) {
+            return settleFailure(message, e);
         }
     }
 
-    private boolean settleRefusal(OutboxMessage message, AwsServiceException e) {
-        if (isTopicWide(e)) {
-            log.atWarn()
-                    .addKeyValue("event", LogEvent.OUTBOX_PUBLISH_DEFERRED)
-                    .addKeyValue("outboxMessageId", message.getId())
-                    .addKeyValue("statusCode", e.statusCode())
-                    .setCause(e)
-                    .log("SNS unavailable, outbox message left for the next run");
-            return false;
+    private boolean settleFailure(OutboxMessage message, SdkException e) {
+        if (SnsMessageFaults.isCausedByMessage(e)) {
+            markFailed(message, e);
+            return true;
         }
+        deferRetry(message, e);
+        return false;
+    }
+
+    private void deferRetry(OutboxMessage message, SdkException e) {
+        var delay = properties.retry().delayAfter(message.getAttempts() + 1);
+        var nextAttemptAt = clock.instant().plus(delay);
+        message.deferRetry(nextAttemptAt);
+        failedAttemptLog(message, e)
+                .addKeyValue("nextAttemptAt", nextAttemptAt)
+                .log("Outbox message could not be published and will be retried");
+    }
+
+    private void markFailed(OutboxMessage message, SdkException e) {
+        message.markFailed(clock.instant(), e.getMessage());
+        failedAttemptLog(message, e).log("SNS refused the outbox message itself");
         log.atError()
-                .addKeyValue("event", LogEvent.OUTBOX_PUBLISH_REJECTED)
+                .addKeyValue("event", LogEvent.OUTBOX_MESSAGE_FAILED)
                 .addKeyValue("outboxMessageId", message.getId())
                 .addKeyValue("eventType", message.getEventType())
-                .addKeyValue("statusCode", e.statusCode())
-                .setCause(e)
-                .log("SNS permanently rejected outbox message, marking it failed");
-        message.markFailed(clock.instant(), e.getMessage());
-        return true;
+                .addKeyValue("attempts", message.getAttempts())
+                .log("Outbox message marked failed and will not be retried");
     }
 
-    private static boolean isTopicWide(AwsServiceException e) {
-        return e.statusCode() != HttpStatusCode.BAD_REQUEST
-                || e.isThrottlingException()
-                || e.isClockSkewException()
-                || TOPIC_WIDE_BAD_REQUEST_CODES.contains(errorCode(e))
-                || errorCode(e).startsWith(KMS_ERROR_CODE_PREFIX);
-    }
-
-    private static String errorCode(AwsServiceException e) {
-        return Optional.ofNullable(e.awsErrorDetails())
-                .map(AwsErrorDetails::errorCode)
-                .orElse("");
+    private LoggingEventBuilder failedAttemptLog(OutboxMessage message, SdkException e) {
+        return log.atError()
+                .addKeyValue("event", LogEvent.OUTBOX_PUBLISH_FAILED)
+                .addKeyValue("outboxMessageId", message.getId())
+                .addKeyValue("eventType", message.getEventType())
+                .addKeyValue("attempt", message.getAttempts())
+                .addKeyValue("errorCode", SnsMessageFaults.errorCode(e))
+                .setCause(e);
     }
 
     private PublishRequest toPublishRequest(OutboxMessage message) {
