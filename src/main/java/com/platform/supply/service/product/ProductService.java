@@ -8,6 +8,7 @@ import com.platform.supply.dto.ProductUnitDto;
 import com.platform.supply.dto.ProductUnitRequestDto;
 import com.platform.supply.dto.ProductUpdateRequestDto;
 import com.platform.supply.entities.category.Category;
+import com.platform.supply.entities.pricetype.PriceType;
 import com.platform.supply.entities.product.Product;
 import com.platform.supply.entities.product.ProductUnit;
 import com.platform.supply.logging.LogEvent;
@@ -21,6 +22,7 @@ import com.platform.supply.service.payload.ProductChangedPayload;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Sort;
@@ -193,7 +195,12 @@ public class ProductService {
     private void appendChange(Product product) {
         var categoryName = getCategory(product.getCategoryId()).getName();
         outboxWriter.append(ProductChangedPayload.EVENT_TYPE,
-                ProductChangedPayload.from(product, categoryName));
+                ProductChangedPayload.from(product, categoryName, defaultPriceTypePredicate()));
+    }
+
+    private Predicate<UUID> defaultPriceTypePredicate() {
+        var defaultPriceTypeId = priceTypeRepository.findByIsDefaultTrue().map(PriceType::getId);
+        return priceTypeId -> defaultPriceTypeId.filter(priceTypeId::equals).isPresent();
     }
 
     private void logCreated(Product product) {
