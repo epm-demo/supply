@@ -30,6 +30,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
+import software.amazon.awssdk.core.exception.ApiCallAttemptTimeoutException;
+import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.sns.SnsClient;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
@@ -167,6 +169,12 @@ class OutboxPublisherTest {
     private static Stream<Named<RuntimeException>> transientFailures() {
         return Stream.of(
                 Named.of("SNS unreachable", SdkClientException.create("Unable to execute HTTP request")),
+                Named.of("API call timeout", ApiCallTimeoutException.builder()
+                        .message("Client execution timed out")
+                        .build()),
+                Named.of("API call attempt timeout", ApiCallAttemptTimeoutException.builder()
+                        .message("HTTP request execution did not complete")
+                        .build()),
                 Named.of("500 InternalError", snsRefusal(500, "InternalError", "Refused")),
                 Named.of("503 ServiceUnavailable", snsRefusal(503, "ServiceUnavailable", "Refused")),
                 Named.of("403 AuthorizationError", snsRefusal(403, "AuthorizationError", "Refused")),
