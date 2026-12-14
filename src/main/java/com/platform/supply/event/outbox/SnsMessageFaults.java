@@ -1,5 +1,6 @@
 package com.platform.supply.event.outbox;
 
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
@@ -10,14 +11,14 @@ public final class SnsMessageFaults {
 
     private static final Set<String> INVALID_PARAMETER_CODES = Set.of("InvalidParameter", "InvalidParameterValue",
             "ParameterValueInvalid");
-    private static final String TOPIC_ARN_PARAMETER = "TopicArn";
+    private static final String MESSAGE_SUBJECT = "message";
 
     private SnsMessageFaults() {}
 
     public static boolean isCausedByMessage(SdkException failure) {
         return failure instanceof AwsServiceException refusal
                 && INVALID_PARAMETER_CODES.contains(errorCode(refusal))
-                && !errorMessage(refusal).contains(TOPIC_ARN_PARAMETER);
+                && errorMessage(refusal).toLowerCase(Locale.ROOT).contains(MESSAGE_SUBJECT);
     }
 
     public static String errorCode(SdkException failure) {

@@ -38,7 +38,7 @@ class NameValidationIT extends IntegrationTest {
 
     private static Stream<Arguments> blankNames() {
         return Stream.of(NamedResource.values())
-                .flatMap(resource -> Stream.of("", " ", " \t\n ")
+                .flatMap(resource -> Stream.of("", " ", " \t\n ", "\u00A0", "\u2003", "\u3000", " \u3000\u00A0 ")
                         .map(name -> arguments(resource, name)));
     }
 

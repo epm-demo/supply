@@ -47,6 +47,8 @@ class SnsMessageFaultsTest {
 
     private static Stream<Named<SdkException>> topicOrEnvironmentFaults() {
         return Stream.of(
+                Named.of("InvalidParameter malformed topic without naming TopicArn",
+                        snsRefusal(400, "InvalidParameter", "Invalid parameter: arn:aws:sns:bad Reason: malformed")),
                 Named.of("InvalidParameter naming TopicArn",
                         snsRefusal(400, "InvalidParameter", "Invalid parameter: TopicArn")),
                 Named.of("InvalidParameterValue naming TopicArn",

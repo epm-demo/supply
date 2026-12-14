@@ -497,7 +497,7 @@ components:
       description: Must contain at least one non-whitespace character.
       minLength: 1
       maxLength: 255
-      pattern: '^\s*\S[\s\S]*$'
+      pattern: '^[\s\p{Z}]*[^\s\p{Z}][\s\S]*$'
     Coefficient:
       type: string
       description: Positive decimal, up to 9 integer and 3 fractional digits.
