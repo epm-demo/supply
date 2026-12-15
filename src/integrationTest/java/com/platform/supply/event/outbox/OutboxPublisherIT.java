@@ -1,6 +1,11 @@
 package com.platform.supply.event.outbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 import com.platform.supply.config.OutboxProperties;
 import com.platform.supply.config.messaging.SnsTopic;
@@ -19,12 +24,19 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.sns.SnsClient;
+import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sqs.model.Message;
 
+@ExtendWith(OutputCaptureExtension.class)
 class OutboxPublisherIT extends IntegrationTest {
 
     private static final String PRODUCT_CHANGED = "ProductChanged";
@@ -51,6 +63,12 @@ class OutboxPublisherIT extends IntegrationTest {
     @Autowired
     private Clock clock;
 
+    @Autowired
+    private EventIdReader eventIdReader;
+
+    @Autowired
+    private SnsTopic topic;
+
     @Test
     void publishNextBatch_shouldMarkRowFailed_whenSnsRefusesMessageAsTooLong() {
         var outboxId = database.insertOutbox(PRODUCT_CHANGED, oversizedEnvelope(), OutboxState.UNSENT);
@@ -66,8 +84,8 @@ class OutboxPublisherIT extends IntegrationTest {
     @Test
     void publishNextBatch_shouldKeepRowPendingAndScheduleRetry_whenTopicDoesNotExist() {
         var outboxId = database.insertOutbox(PRODUCT_CHANGED, envelope(UUID.randomUUID()), OutboxState.UNSENT);
-        var publisherToMissingTopic = new OutboxPublisher(outboxRepository, snsClient, new SnsTopic(MISSING_TOPIC_ARN),
-                properties, clock);
+        var publisherToMissingTopic = new OutboxPublisher(outboxRepository, snsClient,
+                eventIdReader, new SnsTopic(MISSING_TOPIC_ARN), properties, clock);
         var attemptedAt = clock.instant();
 
         new TransactionTemplate(transactionManager).executeWithoutResult(
@@ -80,6 +98,49 @@ class OutboxPublisherIT extends IntegrationTest {
         assertThat(delivery.nextAttemptAt()).get()
                 .satisfies(next -> assertThat(next).isAfterOrEqualTo(
                         attemptedAt.plus(properties.retry().initialDelay()).truncatedTo(ChronoUnit.MILLIS)));
+    }
+
+    @Test
+    void publishNextBatch_shouldDeliverSameBodyAndEventId_whenFailedPublishIsRetried() {
+        var eventId = UUID.randomUUID();
+        var outboxId = database.insertOutbox(PRODUCT_CHANGED, envelope(eventId), OutboxState.UNSENT);
+        var flakySns = spy(snsClient);
+        doThrow(SdkClientException.create("Unable to execute HTTP request"))
+                .doCallRealMethod()
+                .when(flakySns)
+                .publish(any(PublishRequest.class));
+        var firstRun = publisherUsing(flakySns, clock);
+        var laterRun = publisherUsing(flakySns, Clock.offset(clock, properties.retry().maxDelay().plusMinutes(1)));
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> firstRun.publishNextBatch());
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> laterRun.publishNextBatch());
+
+        var requests = ArgumentCaptor.forClass(PublishRequest.class);
+        verify(flakySns, times(2)).publish(requests.capture());
+        var sentBodies = requests.getAllValues().stream().map(PublishRequest::message).toList();
+        assertThat(sentBodies).hasSize(2).containsOnly(sentBodies.getFirst());
+        assertThat(json(sentBodies.getFirst()).path("eventId").asString()).isEqualTo(eventId.toString());
+        assertThat(database.outboxDelivery(outboxId).sentAt()).isPresent();
+        assertThat(bus.receiveAll(MessageBus.STOREFRONT_QUEUE))
+                .singleElement()
+                .satisfies(delivered -> assertThat(eventId(delivered)).isEqualTo(eventId));
+    }
+
+    @Test
+    void publishNextBatch_shouldLogPublishedWithEventId_whenRowSent(CapturedOutput output) {
+        var eventId = UUID.randomUUID();
+        database.insertOutbox(PRODUCT_CHANGED, envelope(eventId), OutboxState.UNSENT);
+
+        publisher.publishNextBatch();
+
+        assertThat(output.getAll().lines())
+                .anySatisfy(line -> assertThat(line)
+                        .contains("OUTBOX_MESSAGE_PUBLISHED")
+                        .contains(eventId.toString()));
+    }
+
+    private OutboxPublisher publisherUsing(SnsClient sns, Clock publisherClock) {
+        return new OutboxPublisher(outboxRepository, sns, eventIdReader, topic, properties, publisherClock);
     }
 
     @Test
