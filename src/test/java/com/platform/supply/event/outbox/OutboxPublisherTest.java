@@ -9,9 +9,12 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import com.platform.supply.config.OutboxProperties;
 import com.platform.supply.config.messaging.SnsTopic;
 import com.platform.supply.entities.outbox.OutboxMessage;
+import com.platform.supply.fixture.LogCapture;
+import com.platform.supply.logging.LogEvent;
 import com.platform.supply.repositories.OutboxMessageRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -20,6 +23,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
@@ -40,12 +44,14 @@ import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.PublishResponse;
 import software.amazon.awssdk.services.sns.model.SnsException;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class OutboxPublisherTest {
 
     private static final String TOPIC_ARN = "arn:aws:sns:us-east-1:000000000000:events";
     private static final int BATCH_SIZE = 3;
+    private static final String EVENT_ID = "5b1f0c2e-0000-4000-8000-000000000001";
     private static final String TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
     private static final Instant NOW = Instant.parse("2026-12-12T10:00:00Z");
     private static final Duration INITIAL_RETRY_DELAY = Duration.ofSeconds(5);
@@ -59,12 +65,21 @@ class OutboxPublisherTest {
 
     private OutboxPublisher publisher;
 
+    private LogCapture logs;
+
     @BeforeEach
     void setUp() {
-        publisher = new OutboxPublisher(outboxRepository, snsClient, new SnsTopic(TOPIC_ARN),
+        logs = LogCapture.of(OutboxPublisher.class);
+        publisher = new OutboxPublisher(outboxRepository, snsClient,
+                new EventIdReader(JsonMapper.builder().build()), new SnsTopic(TOPIC_ARN),
                 new OutboxProperties(true, Duration.ofSeconds(1), BATCH_SIZE,
                         new OutboxProperties.Retry(INITIAL_RETRY_DELAY, MAX_RETRY_DELAY)),
                 Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @AfterEach
+    void releaseLogs() {
+        logs.close();
     }
 
     @ParameterizedTest
@@ -235,6 +250,112 @@ class OutboxPublisherTest {
                         .isEqualTo(TRACEPARENT));
     }
 
+    @Test
+    void publishNextBatch_shouldSendSameBodyAndEventId_whenFailedPublishIsRetried() {
+        var message = messageWithEventId(EVENT_ID);
+        givenBatch(message);
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(SdkClientException.create("Unable to execute HTTP request"))
+                .thenReturn(PublishResponse.builder().messageId("m-1").build());
+
+        publisher.publishNextBatch();
+        publisher.publishNextBatch();
+
+        assertThat(publishedRequests())
+                .hasSize(2)
+                .extracting(PublishRequest::message)
+                .containsOnly(message.getPayload())
+                .allSatisfy(body -> assertThat(body).contains("\"eventId\":\"" + EVENT_ID + "\""));
+    }
+
+    @Test
+    void publishNextBatch_shouldLogPublishedWithEventIdAndAttempt_whenMessageSent() {
+        var message = messageWithEventId(EVENT_ID);
+        givenBatch(message);
+        givenPublishSucceeds();
+
+        publisher.publishNextBatch();
+
+        assertThat(logs.eventsNamed(LogEvent.OUTBOX_MESSAGE_PUBLISHED.name()))
+                .singleElement()
+                .satisfies(event -> {
+                    assertThat(event.getLevel()).isEqualTo(Level.INFO);
+                    assertThat(LogCapture.fields(event))
+                            .containsEntry("eventId", EVENT_ID)
+                            .containsEntry("eventType", "ClientChanged")
+                            .containsEntry("attempt", 1)
+                            .containsKey("outboxMessageId");
+                });
+    }
+
+    @Test
+    void publishNextBatch_shouldLogPublishedWithAttemptTwo_whenMessageSentAfterOneFailure() {
+        givenBatch(messageWithAttempts(1));
+        givenPublishSucceeds();
+
+        publisher.publishNextBatch();
+
+        assertThat(logs.eventsNamed(LogEvent.OUTBOX_MESSAGE_PUBLISHED.name()))
+                .singleElement()
+                .satisfies(event -> assertThat(LogCapture.fields(event)).containsEntry("attempt", 2));
+    }
+
+    @Test
+    void publishNextBatch_shouldLogPublishedWithoutEventIdAndStillSend_whenPayloadHasNoEventId() {
+        var message = message("ClientChanged");
+        givenBatch(message);
+        givenPublishSucceeds();
+
+        publisher.publishNextBatch();
+
+        assertSent(message);
+        assertThat(logs.eventsNamed(LogEvent.OUTBOX_MESSAGE_PUBLISHED.name()))
+                .singleElement()
+                .satisfies(event -> assertThat(LogCapture.fields(event)).doesNotContainKey("eventId"));
+    }
+
+    @Test
+    void publishNextBatch_shouldLogPublishFailedWithEventId_whenSnsFailureIsTransient() {
+        givenBatch(messageWithEventId(EVENT_ID));
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(SdkClientException.create("Unable to execute HTTP request"));
+
+        publisher.publishNextBatch();
+
+        assertThat(logs.eventsNamed(LogEvent.OUTBOX_PUBLISH_FAILED.name()))
+                .singleElement()
+                .satisfies(event -> assertThat(LogCapture.fields(event)).containsEntry("eventId", EVENT_ID));
+    }
+
+    @Test
+    void publishNextBatch_shouldLogPublishFailedAndMessageFailedWithEventId_whenSnsRejectsMessage() {
+        givenBatch(messageWithEventId(EVENT_ID));
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(snsRefusal(400, "InvalidParameter", "Message too long"));
+
+        publisher.publishNextBatch();
+
+        assertThat(logs.eventsNamed(LogEvent.OUTBOX_PUBLISH_FAILED.name()))
+                .singleElement()
+                .satisfies(event -> assertThat(LogCapture.fields(event)).containsEntry("eventId", EVENT_ID));
+        assertThat(logs.eventsNamed(LogEvent.OUTBOX_MESSAGE_FAILED.name()))
+                .singleElement()
+                .satisfies(event -> assertThat(LogCapture.fields(event)).containsEntry("eventId", EVENT_ID));
+    }
+
+    @Test
+    void publishNextBatch_shouldLogPublishFailedWithoutEventId_whenPayloadIsMalformed() {
+        givenBatch(new OutboxMessage("ClientChanged", "not json", null));
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(SdkClientException.create("Unable to execute HTTP request"));
+
+        publisher.publishNextBatch();
+
+        assertThat(logs.eventsNamed(LogEvent.OUTBOX_PUBLISH_FAILED.name()))
+                .singleElement()
+                .satisfies(event -> assertThat(LogCapture.fields(event)).doesNotContainKey("eventId"));
+    }
+
     private void givenPublishSucceeds() {
         when(snsClient.publish(any(PublishRequest.class)))
                 .thenReturn(PublishResponse.builder().messageId("m-1").build());
@@ -244,6 +365,11 @@ class OutboxPublisherTest {
         var captor = ArgumentCaptor.forClass(PublishRequest.class);
         verify(snsClient, atLeastOnce()).publish(captor.capture());
         return captor.getAllValues();
+    }
+
+    private static OutboxMessage messageWithEventId(String eventId) {
+        var payload = "{\"eventId\":\"%s\",\"eventType\":\"ClientChanged\",\"version\":1}".formatted(eventId);
+        return new OutboxMessage("ClientChanged", payload, null);
     }
 
     private static OutboxMessage messageWithTraceparent(String traceparent) {

@@ -30,6 +30,7 @@ public class OutboxPublisher {
 
     private final OutboxMessageRepository outboxRepository;
     private final SnsClient snsClient;
+    private final EventIdReader eventIdReader;
     private final SnsTopic topic;
     private final OutboxProperties properties;
     private final Clock clock;
@@ -62,10 +63,25 @@ public class OutboxPublisher {
         try {
             snsClient.publish(toPublishRequest(message));
             message.markSent(clock.instant());
+            logPublished(message);
             return true;
         } catch (SdkException e) {
             return settleFailure(message, e);
         }
+    }
+
+    private void logPublished(OutboxMessage message) {
+        withEventId(log.atInfo(), message)
+                .addKeyValue("event", LogEvent.OUTBOX_MESSAGE_PUBLISHED)
+                .addKeyValue("outboxMessageId", message.getId())
+                .addKeyValue("eventType", message.getEventType())
+                .addKeyValue("attempt", message.getAttempts() + 1)
+                .log("Outbox message published");
+    }
+
+    private LoggingEventBuilder withEventId(LoggingEventBuilder logEvent, OutboxMessage message) {
+        eventIdReader.read(message.getPayload()).ifPresent(eventId -> logEvent.addKeyValue("eventId", eventId));
+        return logEvent;
     }
 
     private boolean settleFailure(OutboxMessage message, SdkException e) {
@@ -89,7 +105,7 @@ public class OutboxPublisher {
     private void markFailed(OutboxMessage message, SdkException e) {
         message.markFailed(clock.instant(), e.getMessage());
         failedAttemptLog(message, e).log("SNS refused the outbox message itself");
-        log.atError()
+        withEventId(log.atError(), message)
                 .addKeyValue("event", LogEvent.OUTBOX_MESSAGE_FAILED)
                 .addKeyValue("outboxMessageId", message.getId())
                 .addKeyValue("eventType", message.getEventType())
@@ -98,7 +114,7 @@ public class OutboxPublisher {
     }
 
     private LoggingEventBuilder failedAttemptLog(OutboxMessage message, SdkException e) {
-        return log.atError()
+        return withEventId(log.atError(), message)
                 .addKeyValue("event", LogEvent.OUTBOX_PUBLISH_FAILED)
                 .addKeyValue("outboxMessageId", message.getId())
                 .addKeyValue("eventType", message.getEventType())
