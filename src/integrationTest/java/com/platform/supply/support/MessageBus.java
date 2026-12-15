@@ -2,6 +2,7 @@ package com.platform.supply.support;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -67,14 +68,21 @@ public final class MessageBus {
     }
 
     public void publish(String eventType, String body) {
-        var attribute = MessageAttributeValue.builder()
-                .dataType("String")
-                .stringValue(eventType)
-                .build();
+        publish(eventType, body, Map.of());
+    }
+
+    public void publish(String eventType, String body, Map<String, String> extraAttributes) {
+        var attributes = new HashMap<String, MessageAttributeValue>();
+        attributes.put(EVENT_TYPE_ATTRIBUTE, stringAttribute(eventType));
+        extraAttributes.forEach((name, value) -> attributes.put(name, stringAttribute(value)));
         snsClient.publish(request -> request
                 .topicArn(topicArn)
                 .message(body)
-                .messageAttributes(Map.of(EVENT_TYPE_ATTRIBUTE, attribute)));
+                .messageAttributes(attributes));
+    }
+
+    private static MessageAttributeValue stringAttribute(String value) {
+        return MessageAttributeValue.builder().dataType("String").stringValue(value).build();
     }
 
     public List<Message> receiveAll(String queueName) {

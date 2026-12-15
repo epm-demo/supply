@@ -18,6 +18,7 @@ import org.hibernate.type.SqlTypes;
 public class OutboxMessage extends BaseEntity {
 
     private static final int FAILURE_REASON_MAX_LENGTH = 500;
+    private static final int TRACEPARENT_MAX_LENGTH = 55;
 
     @Column(name = "event_type", nullable = false, updatable = false)
     private String eventType;
@@ -45,9 +46,13 @@ public class OutboxMessage extends BaseEntity {
     @Column(name = "next_attempt_at")
     private Instant nextAttemptAt;
 
-    public OutboxMessage(String eventType, String payload) {
+    @Column(name = "traceparent", updatable = false, length = TRACEPARENT_MAX_LENGTH)
+    private String traceparent;
+
+    public OutboxMessage(String eventType, String payload, String traceparent) {
         this.eventType = eventType;
         this.payload = payload;
+        this.traceparent = traceparent;
     }
 
     public void markSent(Instant sentAt) {
