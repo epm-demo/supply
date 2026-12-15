@@ -3,6 +3,7 @@ package com.platform.supply.event.outbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
@@ -34,6 +36,7 @@ import software.amazon.awssdk.core.exception.ApiCallAttemptTimeoutException;
 import software.amazon.awssdk.core.exception.ApiCallTimeoutException;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.sns.SnsClient;
+import software.amazon.awssdk.services.sns.model.MessageAttributeValue;
 import software.amazon.awssdk.services.sns.model.PublishRequest;
 import software.amazon.awssdk.services.sns.model.PublishResponse;
 import software.amazon.awssdk.services.sns.model.SnsException;
@@ -43,6 +46,7 @@ class OutboxPublisherTest {
 
     private static final String TOPIC_ARN = "arn:aws:sns:us-east-1:000000000000:events";
     private static final int BATCH_SIZE = 3;
+    private static final String TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
     private static final Instant NOW = Instant.parse("2026-12-12T10:00:00Z");
     private static final Duration INITIAL_RETRY_DELAY = Duration.ofSeconds(5);
     private static final Duration MAX_RETRY_DELAY = Duration.ofMinutes(5);
@@ -187,13 +191,72 @@ class OutboxPublisherTest {
                         "Invalid parameter: TopicArn")));
     }
 
+    @Test
+    void publishNextBatch_shouldSendTraceparentAttribute_whenStored() {
+        givenBatch(messageWithTraceparent(TRACEPARENT));
+        givenPublishSucceeds();
+
+        publisher.publishNextBatch();
+
+        assertThat(publishedRequests())
+                .singleElement()
+                .extracting(request -> request.messageAttributes().get("traceparent"))
+                .isEqualTo(MessageAttributeValue.builder().dataType("String").stringValue(TRACEPARENT).build());
+    }
+
+    @Test
+    void publishNextBatch_shouldOmitTraceparentAttribute_whenNotStored() {
+        givenBatch(messageWithTraceparent(null));
+        givenPublishSucceeds();
+
+        publisher.publishNextBatch();
+
+        assertThat(publishedRequests())
+                .singleElement()
+                .satisfies(request -> assertThat(request.messageAttributes())
+                        .containsOnlyKeys("eventType"));
+    }
+
+    @Test
+    void publishNextBatch_shouldKeepTraceparent_whenRetryDeferred() {
+        var message = messageWithTraceparent(TRACEPARENT);
+        givenBatch(message);
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenThrow(SdkClientException.create("Unable to execute HTTP request"))
+                .thenReturn(PublishResponse.builder().messageId("m-1").build());
+
+        publisher.publishNextBatch();
+        publisher.publishNextBatch();
+
+        assertThat(message.getTraceparent()).isEqualTo(TRACEPARENT);
+        assertThat(publishedRequests())
+                .hasSize(2)
+                .allSatisfy(request -> assertThat(request.messageAttributes().get("traceparent").stringValue())
+                        .isEqualTo(TRACEPARENT));
+    }
+
+    private void givenPublishSucceeds() {
+        when(snsClient.publish(any(PublishRequest.class)))
+                .thenReturn(PublishResponse.builder().messageId("m-1").build());
+    }
+
+    private List<PublishRequest> publishedRequests() {
+        var captor = ArgumentCaptor.forClass(PublishRequest.class);
+        verify(snsClient, atLeastOnce()).publish(captor.capture());
+        return captor.getAllValues();
+    }
+
+    private static OutboxMessage messageWithTraceparent(String traceparent) {
+        return new OutboxMessage("ClientChanged", "{\"eventType\":\"ClientChanged\",\"version\":1}", traceparent);
+    }
+
     private void givenBatch(OutboxMessage... messages) {
         when(outboxRepository.lockDueBatch(any(), eq(BATCH_SIZE))).thenReturn(List.of(messages));
     }
 
     private static OutboxMessage message(String eventType) {
         var payload = "{\"eventType\":\"%s\",\"version\":1}".formatted(eventType);
-        return new OutboxMessage(eventType, payload);
+        return new OutboxMessage(eventType, payload, null);
     }
 
     private static OutboxMessage messageWithAttempts(int attempts) {

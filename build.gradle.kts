@@ -36,6 +36,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation("org.springframework.boot:spring-boot-starter-liquibase")
+    implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sns")
     implementation("software.amazon.awssdk:apache5-client")
@@ -110,6 +111,7 @@ testing {
                 implementation("org.springframework.boot:spring-boot-starter-webmvc-test")
                 implementation("org.testcontainers:testcontainers-postgresql")
                 implementation("org.awaitility:awaitility")
+                implementation("org.springframework.boot:spring-boot-micrometer-tracing-test")
             }
             targets {
                 all {

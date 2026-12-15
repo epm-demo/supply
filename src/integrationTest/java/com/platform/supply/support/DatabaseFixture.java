@@ -164,6 +164,11 @@ public final class DatabaseFixture {
                 .toList();
     }
 
+    public List<String> outboxTraceparents(String eventType) {
+        return jdbc.queryForList("SELECT traceparent FROM outbox WHERE event_type = ? ORDER BY created_at",
+                String.class, eventType);
+    }
+
     public String orderStatus(UUID orderId) {
         return jdbc.queryForObject("SELECT status FROM purchase_order WHERE id = ?", String.class, orderId);
     }

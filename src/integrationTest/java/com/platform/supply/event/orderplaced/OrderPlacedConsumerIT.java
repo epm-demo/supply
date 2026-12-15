@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import com.platform.supply.support.IntegrationTest;
 import com.platform.supply.support.MessageBus;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -13,17 +14,22 @@ import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.JsonNode;
 
+@ExtendWith(OutputCaptureExtension.class)
 class OrderPlacedConsumerIT extends IntegrationTest {
 
     private static final String ORDER_PLACED = "OrderPlaced";
     private static final String ORDER_REJECTED = "OrderRejected";
     private static final Duration UNSETTLED_OBSERVATION = Duration.ofSeconds(3);
     private static final int REDELIVERY_COUNT = 3;
+    private static final String TRACE_A = "4bf92f3577b34da6a3ce929d0e0e4736";
 
     private UUID clientId;
     private UUID productId;
@@ -128,6 +134,56 @@ class OrderPlacedConsumerIT extends IntegrationTest {
                 .atMost(QUEUE_SETTLE_TIMEOUT)
                 .until(() -> !bus.isDrained(MessageBus.SUPPLY_QUEUE));
         assertThat(database.countRows("purchase_order")).isZero();
+    }
+
+    @Test
+    void onMessage_shouldLogIncomingTraceId_whenTraceparentPresent(CapturedOutput output) {
+        bus.publish(ORDER_PLACED, orderPlaced("SF-2026-000330", clientId, productId), traceparentAttribute(TRACE_A));
+
+        awaitSingleOrder();
+
+        assertThat(storedLogLines(output, "SF-2026-000330"))
+                .singleElement()
+                .satisfies(line -> assertThat(line).contains("\"traceId\":\"" + TRACE_A + "\""));
+    }
+
+    @Test
+    void onMessage_shouldUseNewTraceId_whenNextMessageHasNoTraceparent(CapturedOutput output) {
+        bus.publish(ORDER_PLACED, orderPlaced("SF-2026-000331", clientId, productId), traceparentAttribute(TRACE_A));
+        await().atMost(QUEUE_SETTLE_TIMEOUT).until(() -> database.countRows("purchase_order") == 1);
+        bus.publish(ORDER_PLACED, orderPlaced("SF-2026-000332", clientId, productId));
+        await().atMost(QUEUE_SETTLE_TIMEOUT).until(() -> database.countRows("purchase_order") == 2);
+
+        var lines = storedLogLines(output, "SF-2026-000332");
+
+        assertThat(lines)
+                .singleElement()
+                .satisfies(line -> assertThat(line)
+                        .containsPattern("\"traceId\":\"[0-9a-f]{32}\"")
+                        .doesNotContain(TRACE_A));
+    }
+
+    @Test
+    void onMessage_shouldStoreIncomingTraceIdOnRejection_whenOrderRejected() {
+        bus.publish(ORDER_PLACED, orderPlaced("SF-2026-000333", clientId, UUID.randomUUID()),
+                traceparentAttribute(TRACE_A));
+
+        awaitSingleRejection();
+
+        assertThat(database.outboxTraceparents(ORDER_REJECTED))
+                .singleElement()
+                .satisfies(traceparent -> assertThat(traceparent).contains("-" + TRACE_A + "-"));
+    }
+
+    private static Map<String, String> traceparentAttribute(String traceId) {
+        return Map.of("traceparent", "00-" + traceId + "-00f067aa0ba902b7-01");
+    }
+
+    private static List<String> storedLogLines(CapturedOutput output, String sourceOrderId) {
+        return output.getAll()
+                .lines()
+                .filter(line -> line.contains("ORDER_PLACED_STORED") && line.contains(sourceOrderId))
+                .toList();
     }
 
     private JsonNode awaitSingleOrder() {
