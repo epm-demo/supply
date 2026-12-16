@@ -1,12 +1,17 @@
 spring:
   application:
     name: supply
+  threads:
+    virtual:
+      enabled: true
   datasource:
     url: ${SUPPLY_DB_URL:jdbc:postgresql://localhost:5432/supply}
     username: ${SUPPLY_DB_USERNAME:supply}
     password: ${SUPPLY_DB_PASSWORD:supply}
     hikari:
-      connection-timeout: ${SUPPLY_DB_CONNECTION_TIMEOUT_MS:3000}
+      maximum-pool-size: ${SUPPLY_DB_MAX_POOL_SIZE:15}
+      minimum-idle: ${SUPPLY_DB_MIN_IDLE:5}
+      connection-timeout: ${SUPPLY_DB_CONNECTION_TIMEOUT_MS:5000}
       validation-timeout: ${SUPPLY_DB_VALIDATION_TIMEOUT_MS:2000}
       data-source-properties:
         connectTimeout: ${SUPPLY_DB_CONNECT_TIMEOUT_SECONDS:2}
@@ -92,6 +97,10 @@ supply:
       max-delay: ${SUPPLY_OUTBOX_RETRY_MAX_DELAY:5m}
   consumer:
     enabled: ${SUPPLY_CONSUMER_ENABLED:true}
+  bulkhead:
+    products:
+      permits: ${SUPPLY_PRODUCT_BULKHEAD_PERMITS:5}
+      max-wait: ${SUPPLY_PRODUCT_BULKHEAD_MAX_WAIT:10s}
 
 ---
 spring:
