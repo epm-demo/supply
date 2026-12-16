@@ -88,6 +88,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ProductCallsBusy'
     get:
       tags: [Products]
       operationId: listProducts
@@ -103,6 +105,8 @@ paths:
                   $ref: '#/components/schemas/Product'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ProductCallsBusy'
   /products/{id}:
     parameters:
       - $ref: '#/components/parameters/ProductId'
@@ -121,6 +125,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ProductCallsBusy'
     patch:
       tags: [Products]
       operationId: updateProduct
@@ -147,6 +153,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ProductCallsBusy'
   /products/{id}/units:
     parameters:
       - $ref: '#/components/parameters/ProductId'
@@ -175,6 +183,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ProductCallsBusy'
   /products/{id}/units/{unitId}:
     parameters:
       - $ref: '#/components/parameters/ProductId'
@@ -210,6 +220,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ProductCallsBusy'
     delete:
       tags: [Products]
       operationId: deleteProductUnit
@@ -224,6 +236,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ProductCallsBusy'
   /products/{id}/prices/{priceTypeId}:
     parameters:
       - $ref: '#/components/parameters/ProductId'
@@ -258,6 +272,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ProductCallsBusy'
   /price-types:
     post:
       tags: [PriceTypes]
@@ -483,6 +499,16 @@ components:
             $ref: '#/components/schemas/Problem'
     Conflict:
       description: The request conflicts with the current state
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ProductCallsBusy:
+      description: Too many product calls are in progress on this instance; retry after the number of seconds in `Retry-After`
+      headers:
+        Retry-After:
+          schema:
+            type: integer
       content:
         application/problem+json:
           schema:

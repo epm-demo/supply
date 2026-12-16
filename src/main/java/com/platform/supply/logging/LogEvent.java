@@ -10,6 +10,7 @@ public enum LogEvent {
 
     PRODUCT_CREATED,
     PRODUCT_CHANGED,
+    PRODUCT_CALL_OVER_LIMIT,
 
     CATEGORY_CREATED,
 
