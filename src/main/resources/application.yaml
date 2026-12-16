@@ -46,6 +46,9 @@ logging:
       console: ecs
 
 management:
+  observations:
+    enable:
+      "[tasks.scheduled.execution]": false
   tracing:
     sampling:
       probability: ${SUPPLY_TRACING_SAMPLING_PROBABILITY:1.0}

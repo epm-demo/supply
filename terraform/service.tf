@@ -6,16 +6,18 @@ locals {
   database_url   = "jdbc:postgresql://${local.foundation["rds/endpoint"]}:${local.foundation["rds/port"]}/supply?sslmode=require"
 
   environment = {
-    SERVER_SERVLET_CONTEXT_PATH  = local.context_path
-    SUPPLY_DB_URL                = local.database_url
-    SUPPLY_AWS_ENDPOINT          = ""
-    SUPPLY_AWS_REGION            = data.aws_region.current.region
-    SUPPLY_AWS_ACCESS_KEY_ID     = ""
-    SUPPLY_AWS_SECRET_ACCESS_KEY = ""
-    SUPPLY_JWT_ISSUER_URI        = local.foundation["cognito/erp/issuer"]
-    SUPPLY_TOPIC_ARN             = local.foundation["sns/events-topic-arn"]
-    SUPPLY_QUEUE_NAME            = aws_sqs_queue.events.name
-    JAVA_TOOL_OPTIONS            = "-XX:MaxRAMPercentage=75"
+    SERVER_SERVLET_CONTEXT_PATH   = local.context_path
+    SUPPLY_DB_URL                 = local.database_url
+    SUPPLY_AWS_ENDPOINT           = ""
+    SUPPLY_AWS_REGION             = data.aws_region.current.region
+    SUPPLY_AWS_ACCESS_KEY_ID      = ""
+    SUPPLY_AWS_SECRET_ACCESS_KEY  = ""
+    SUPPLY_JWT_ISSUER_URI         = local.foundation["cognito/erp/issuer"]
+    SUPPLY_TOPIC_ARN              = local.foundation["sns/events-topic-arn"]
+    SUPPLY_QUEUE_NAME             = aws_sqs_queue.events.name
+    SUPPLY_TRACING_EXPORT_ENABLED = "true"
+    SUPPLY_TRACING_OTLP_ENDPOINT  = local.collector_otlp_traces_url
+    JAVA_TOOL_OPTIONS             = "-XX:MaxRAMPercentage=60"
   }
 
   secrets = {
@@ -71,7 +73,7 @@ resource "aws_ecs_task_definition" "service" {
         awslogs-stream-prefix = "ecs"
       }
     }
-  }])
+  }, local.collector_container])
 }
 
 resource "aws_ecs_service" "service" {
