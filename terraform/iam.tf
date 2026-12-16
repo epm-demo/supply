@@ -61,6 +61,12 @@ data "aws_iam_policy_document" "task" {
     ]
     resources = [aws_sqs_queue.events.arn]
   }
+
+  statement {
+    sid       = "WriteTraces"
+    actions   = ["xray:PutTraceSegments"]
+    resources = ["*"]
+  }
 }
 
 resource "aws_iam_role_policy" "task" {
