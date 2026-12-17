@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-class ProductCallBulkheadTest {
+class SharedBulkheadTest {
 
     private static final Duration NO_WAIT = Duration.ZERO;
     private static final Duration SHORT_WAIT = Duration.ofMillis(100);
@@ -45,12 +45,12 @@ class ProductCallBulkheadTest {
     }
 
     @Test
-    void preHandle_shouldRejectWithProductCallsBusy_whenAllPermitsHeld() {
+    void preHandle_shouldRejectWithBulkheadFull_whenAllPermitsHeld() {
         var bulkhead = saturated(2, NO_WAIT);
 
         assertThatThrownBy(() -> bulkhead.preHandle(request, response, HANDLER))
                 .isInstanceOf(BulkheadFullException.class)
-                .hasMessage("No product call slot became free within 0 ms");
+                .hasMessage("No bulkhead slot became free within 0 ms");
     }
 
     @Test
@@ -60,7 +60,7 @@ class ProductCallBulkheadTest {
 
         assertThatThrownBy(() -> bulkhead.preHandle(request, response, HANDLER))
                 .isInstanceOf(BulkheadFullException.class)
-                .hasMessage("No product call slot became free within 100 ms");
+                .hasMessage("No bulkhead slot became free within 100 ms");
         assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isGreaterThanOrEqualTo(SHORT_WAIT);
     }
 
