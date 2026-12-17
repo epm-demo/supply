@@ -25,8 +25,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @TestPropertySource(properties = {
-        "supply.bulkhead.products.permits=" + ProductCallBulkheadIT.PERMITS,
-        "supply.bulkhead.products.max-wait=200ms"
+        "supply.bulkhead.permits=" + ProductCallBulkheadIT.PERMITS,
+        "supply.bulkhead.max-wait=200ms"
 })
 class ProductCallBulkheadIT extends IntegrationTest {
 

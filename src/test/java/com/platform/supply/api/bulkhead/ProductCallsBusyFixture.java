@@ -6,7 +6,7 @@ public final class ProductCallsBusyFixture {
 
     private ProductCallsBusyFixture() {}
 
-    public static ProductCallsBusyException overLimitAfter(Duration maxWait) {
-        return new ProductCallsBusyException(maxWait);
+    public static BulkheadFullException overLimitAfter(Duration maxWait) {
+        return new BulkheadFullException(maxWait);
     }
 }

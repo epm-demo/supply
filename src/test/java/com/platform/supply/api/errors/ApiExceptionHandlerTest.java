@@ -68,7 +68,7 @@ class ApiExceptionHandlerTest {
 
     @Test
     void handleProductCallsBusy_shouldReturn503WithRetryAfterFiveSeconds_whenProductCallsOverLimit() {
-        var response = handler.handleProductCallsBusy(ProductCallsBusyFixture.overLimitAfter(MAX_WAIT));
+        var response = handler.handleBulkheadFull(ProductCallsBusyFixture.overLimitAfter(MAX_WAIT));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("5");
@@ -76,7 +76,7 @@ class ApiExceptionHandlerTest {
 
     @Test
     void handleProductCallsBusy_shouldReturnServiceUnavailableProblem_whenProductCallsOverLimit() {
-        var response = handler.handleProductCallsBusy(ProductCallsBusyFixture.overLimitAfter(MAX_WAIT));
+        var response = handler.handleBulkheadFull(ProductCallsBusyFixture.overLimitAfter(MAX_WAIT));
 
         assertThat(response.getBody()).isNotNull()
                 .satisfies(problem -> {
@@ -89,9 +89,9 @@ class ApiExceptionHandlerTest {
     @Test
     void handleProductCallsBusy_shouldLogOneWarnWithoutStackTrace_whenProductCallsOverLimit() {
         try (var logs = LogCapture.of(ApiExceptionHandler.class)) {
-            handler.handleProductCallsBusy(ProductCallsBusyFixture.overLimitAfter(MAX_WAIT));
+            handler.handleBulkheadFull(ProductCallsBusyFixture.overLimitAfter(MAX_WAIT));
 
-            assertThat(logs.eventsNamed(LogEvent.PRODUCT_CALL_OVER_LIMIT.name()))
+            assertThat(logs.eventsNamed(LogEvent.BULKHEAD_FULL.name()))
                     .singleElement()
                     .satisfies(event -> {
                         assertThat(event.getLevel()).isEqualTo(Level.WARN);

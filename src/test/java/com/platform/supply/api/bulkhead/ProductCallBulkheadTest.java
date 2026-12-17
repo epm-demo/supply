@@ -26,7 +26,7 @@ class ProductCallBulkheadTest {
 
     @Test
     void preHandle_shouldAdmitCall_whenPermitFree() {
-        var bulkhead = new ProductCallBulkhead(1, NO_WAIT);
+        var bulkhead = new SharedBulkhead(1, NO_WAIT);
 
         var admitted = bulkhead.preHandle(request, response, HANDLER);
 
@@ -35,7 +35,7 @@ class ProductCallBulkheadTest {
 
     @Test
     void preHandle_shouldAdmitCallsUpToPermitCount_whenNoneReleased() {
-        var bulkhead = new ProductCallBulkhead(3, NO_WAIT);
+        var bulkhead = new SharedBulkhead(3, NO_WAIT);
 
         var admitted = IntStream.range(0, 3)
                 .mapToObj(call -> bulkhead.preHandle(request, response, HANDLER))
@@ -49,7 +49,7 @@ class ProductCallBulkheadTest {
         var bulkhead = saturated(2, NO_WAIT);
 
         assertThatThrownBy(() -> bulkhead.preHandle(request, response, HANDLER))
-                .isInstanceOf(ProductCallsBusyException.class)
+                .isInstanceOf(BulkheadFullException.class)
                 .hasMessage("No product call slot became free within 0 ms");
     }
 
@@ -59,7 +59,7 @@ class ProductCallBulkheadTest {
         var startedAt = System.nanoTime();
 
         assertThatThrownBy(() -> bulkhead.preHandle(request, response, HANDLER))
-                .isInstanceOf(ProductCallsBusyException.class)
+                .isInstanceOf(BulkheadFullException.class)
                 .hasMessage("No product call slot became free within 100 ms");
         assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isGreaterThanOrEqualTo(SHORT_WAIT);
     }
@@ -70,7 +70,7 @@ class ProductCallBulkheadTest {
         Thread.currentThread().interrupt();
 
         assertThatThrownBy(() -> bulkhead.preHandle(request, response, HANDLER))
-                .isInstanceOf(ProductCallsBusyException.class);
+                .isInstanceOf(BulkheadFullException.class);
         assertThat(Thread.currentThread().isInterrupted()).isTrue();
     }
 
@@ -100,11 +100,11 @@ class ProductCallBulkheadTest {
         bulkhead.preHandle(request, response, HANDLER);
 
         assertThatThrownBy(() -> bulkhead.preHandle(request, response, HANDLER))
-                .isInstanceOf(ProductCallsBusyException.class);
+                .isInstanceOf(BulkheadFullException.class);
     }
 
-    private ProductCallBulkhead saturated(int permits, Duration maxWait) {
-        var bulkhead = new ProductCallBulkhead(permits, maxWait);
+    private SharedBulkhead saturated(int permits, Duration maxWait) {
+        var bulkhead = new SharedBulkhead(permits, maxWait);
         for (var call = 0; call < permits; call++) {
             bulkhead.preHandle(request, response, HANDLER);
         }

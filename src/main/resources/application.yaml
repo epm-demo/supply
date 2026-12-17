@@ -98,9 +98,8 @@ supply:
   consumer:
     enabled: ${SUPPLY_CONSUMER_ENABLED:true}
   bulkhead:
-    products:
-      permits: ${SUPPLY_PRODUCT_BULKHEAD_PERMITS:5}
-      max-wait: ${SUPPLY_PRODUCT_BULKHEAD_MAX_WAIT:10s}
+    permits: ${SUPPLY_BULKHEAD_PERMITS:8}
+    max-wait: ${SUPPLY_BULKHEAD_MAX_WAIT:10s}
 
 ---
 spring:

@@ -20,12 +20,12 @@ class ProductBulkheadConfigTest {
     private static final Object HANDLER = new Object();
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(BulkheadPropertiesConfiguration.class, ProductBulkheadConfig.class);
+            .withUserConfiguration(BulkheadPropertiesConfiguration.class, SharedBulkheadConfig.class);
 
     @Test
     void addInterceptors_shouldAdmitConfiguredPermitCount_whenPermitsSet() {
-        contextRunner.withPropertyValues("supply.bulkhead.products.permits=2",
-                "supply.bulkhead.products.max-wait=0ms")
+        contextRunner.withPropertyValues("supply.bulkhead.permits=2",
+                "supply.bulkhead.max-wait=0ms")
                 .run(context -> {
                     var bulkhead = registeredInterceptor(context.getBean(WebMvcConfigurer.class));
 
@@ -34,29 +34,29 @@ class ProductBulkheadConfigTest {
 
                     assertThatThrownBy(
                             () -> bulkhead.preHandle(productRequest(), new MockHttpServletResponse(), HANDLER))
-                            .isInstanceOf(ProductCallsBusyException.class);
+                            .isInstanceOf(BulkheadFullException.class);
                 });
     }
 
     @Test
     void addInterceptors_shouldRejectAfterConfiguredMaxWait_whenMaxWaitSet() {
-        contextRunner.withPropertyValues("supply.bulkhead.products.permits=1",
-                "supply.bulkhead.products.max-wait=250ms")
+        contextRunner.withPropertyValues("supply.bulkhead.permits=1",
+                "supply.bulkhead.max-wait=250ms")
                 .run(context -> {
                     var bulkhead = registeredInterceptor(context.getBean(WebMvcConfigurer.class));
                     bulkhead.preHandle(productRequest(), new MockHttpServletResponse(), HANDLER);
 
                     assertThatThrownBy(
                             () -> bulkhead.preHandle(productRequest(), new MockHttpServletResponse(), HANDLER))
-                            .isInstanceOf(ProductCallsBusyException.class)
+                            .isInstanceOf(BulkheadFullException.class)
                             .hasMessage("No product call slot became free within 250 ms");
                 });
     }
 
     @Test
     void addInterceptors_shouldApplyToProductPathsOnly_whenRegistered() {
-        contextRunner.withPropertyValues("supply.bulkhead.products.permits=1",
-                "supply.bulkhead.products.max-wait=0ms")
+        contextRunner.withPropertyValues("supply.bulkhead.permits=1",
+                "supply.bulkhead.max-wait=0ms")
                 .run(context -> {
                     var mapped = registeredMapping(context.getBean(WebMvcConfigurer.class));
 
@@ -68,8 +68,8 @@ class ProductBulkheadConfigTest {
 
     @Test
     void properties_shouldFailStartup_whenPermitsNotPositive() {
-        contextRunner.withPropertyValues("supply.bulkhead.products.permits=0",
-                "supply.bulkhead.products.max-wait=1s")
+        contextRunner.withPropertyValues("supply.bulkhead.permits=0",
+                "supply.bulkhead.max-wait=1s")
                 .run(context -> assertThat(context).hasFailed());
     }
 
@@ -83,8 +83,8 @@ class ProductBulkheadConfigTest {
                 .orElseThrow();
     }
 
-    private static ProductCallBulkhead registeredInterceptor(WebMvcConfigurer configurer) {
-        return (ProductCallBulkhead) registeredMapping(configurer).getInterceptor();
+    private static SharedBulkhead registeredInterceptor(WebMvcConfigurer configurer) {
+        return (SharedBulkhead) registeredMapping(configurer).getInterceptor();
     }
 
     private static MockHttpServletRequest parsedRequest(String method, String path) {
@@ -98,7 +98,7 @@ class ProductBulkheadConfigTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    @EnableConfigurationProperties(ProductBulkheadProperties.class)
+    @EnableConfigurationProperties(SharedBulkheadProperties.class)
     static class BulkheadPropertiesConfiguration {}
 
     private static final class ExposedInterceptorRegistry extends InterceptorRegistry {

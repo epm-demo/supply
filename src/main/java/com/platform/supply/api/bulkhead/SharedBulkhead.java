@@ -8,12 +8,12 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-class ProductCallBulkhead implements HandlerInterceptor {
+class SharedBulkhead implements HandlerInterceptor {
 
     private final Semaphore permits;
     private final Duration maxWait;
 
-    ProductCallBulkhead(int permitCount, Duration maxWait) {
+    SharedBulkhead(int permitCount, Duration maxWait) {
         this.permits = new Semaphore(permitCount, true);
         this.maxWait = maxWait;
     }
@@ -21,7 +21,7 @@ class ProductCallBulkhead implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (!acquireWithinMaxWait()) {
-            throw new ProductCallsBusyException(maxWait);
+            throw new BulkheadFullException(maxWait);
         }
         return true;
     }

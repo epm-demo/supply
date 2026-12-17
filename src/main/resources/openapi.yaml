@@ -46,6 +46,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
     get:
       tags: [Categories]
       operationId: listCategories
@@ -61,6 +63,8 @@ paths:
                   $ref: '#/components/schemas/Category'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
   /products:
     post:
       tags: [Products]
@@ -89,7 +93,7 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
         '503':
-          $ref: '#/components/responses/ProductCallsBusy'
+          $ref: '#/components/responses/ServiceBusy'
     get:
       tags: [Products]
       operationId: listProducts
@@ -106,7 +110,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '503':
-          $ref: '#/components/responses/ProductCallsBusy'
+          $ref: '#/components/responses/ServiceBusy'
   /products/{id}:
     parameters:
       - $ref: '#/components/parameters/ProductId'
@@ -126,7 +130,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '503':
-          $ref: '#/components/responses/ProductCallsBusy'
+          $ref: '#/components/responses/ServiceBusy'
     patch:
       tags: [Products]
       operationId: updateProduct
@@ -154,7 +158,7 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
         '503':
-          $ref: '#/components/responses/ProductCallsBusy'
+          $ref: '#/components/responses/ServiceBusy'
   /products/{id}/units:
     parameters:
       - $ref: '#/components/parameters/ProductId'
@@ -184,7 +188,7 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
         '503':
-          $ref: '#/components/responses/ProductCallsBusy'
+          $ref: '#/components/responses/ServiceBusy'
   /products/{id}/units/{unitId}:
     parameters:
       - $ref: '#/components/parameters/ProductId'
@@ -221,7 +225,7 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
         '503':
-          $ref: '#/components/responses/ProductCallsBusy'
+          $ref: '#/components/responses/ServiceBusy'
     delete:
       tags: [Products]
       operationId: deleteProductUnit
@@ -237,7 +241,7 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
         '503':
-          $ref: '#/components/responses/ProductCallsBusy'
+          $ref: '#/components/responses/ServiceBusy'
   /products/{id}/prices/{priceTypeId}:
     parameters:
       - $ref: '#/components/parameters/ProductId'
@@ -273,7 +277,7 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
         '503':
-          $ref: '#/components/responses/ProductCallsBusy'
+          $ref: '#/components/responses/ServiceBusy'
   /price-types:
     post:
       tags: [PriceTypes]
@@ -299,6 +303,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
     get:
       tags: [PriceTypes]
       operationId: listPriceTypes
@@ -314,6 +320,8 @@ paths:
                   $ref: '#/components/schemas/PriceType'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
   /clients:
     post:
       tags: [Clients]
@@ -341,6 +349,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
     get:
       tags: [Clients]
       operationId: listClients
@@ -356,6 +366,8 @@ paths:
                   $ref: '#/components/schemas/Client'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
   /clients/{id}:
     get:
       tags: [Clients]
@@ -379,6 +391,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
   /orders:
     get:
       tags: [Orders]
@@ -503,8 +517,8 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
-    ProductCallsBusy:
-      description: Too many product calls are in progress on this instance; retry after the number of seconds in `Retry-After`
+    ServiceBusy:
+      description: Too many calls other than order calls are in progress on this instance; retry after the number of seconds in `Retry-After`
       headers:
         Retry-After:
           schema:
