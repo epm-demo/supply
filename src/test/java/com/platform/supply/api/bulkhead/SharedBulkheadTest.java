@@ -3,6 +3,7 @@ package com.platform.supply.api.bulkhead;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
@@ -26,7 +27,7 @@ class SharedBulkheadTest {
 
     @Test
     void preHandle_shouldAdmitCall_whenPermitFree() {
-        var bulkhead = new SharedBulkhead(1, NO_WAIT);
+        var bulkhead = new SharedBulkhead(1, NO_WAIT, ObservationRegistry.NOOP);
 
         var admitted = bulkhead.preHandle(request, response, HANDLER);
 
@@ -35,7 +36,7 @@ class SharedBulkheadTest {
 
     @Test
     void preHandle_shouldAdmitCallsUpToPermitCount_whenNoneReleased() {
-        var bulkhead = new SharedBulkhead(3, NO_WAIT);
+        var bulkhead = new SharedBulkhead(3, NO_WAIT, ObservationRegistry.NOOP);
 
         var admitted = IntStream.range(0, 3)
                 .mapToObj(call -> bulkhead.preHandle(request, response, HANDLER))
@@ -104,7 +105,11 @@ class SharedBulkheadTest {
     }
 
     private SharedBulkhead saturated(int permits, Duration maxWait) {
-        var bulkhead = new SharedBulkhead(permits, maxWait);
+        return saturated(permits, maxWait, ObservationRegistry.NOOP);
+    }
+
+    private SharedBulkhead saturated(int permits, Duration maxWait, ObservationRegistry registry) {
+        var bulkhead = new SharedBulkhead(permits, maxWait, registry);
         for (var call = 0; call < permits; call++) {
             bulkhead.preHandle(request, response, HANDLER);
         }
