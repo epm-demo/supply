@@ -11,6 +11,7 @@ public enum LogEvent {
     PRODUCT_CREATED,
     PRODUCT_CHANGED,
     BULKHEAD_FULL,
+    SLOW_REQUEST,
 
     CATEGORY_CREATED,
 

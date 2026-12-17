@@ -3,6 +3,8 @@ package com.platform.supply.api.bulkhead;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.platform.supply.fixture.RecordingObservationHandler;
+import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -98,6 +100,21 @@ class SharedBulkheadConfigTest {
                             new MockHttpServletResponse(), HANDLER))
                             .isInstanceOf(BulkheadFullException.class)
                             .hasMessage("No bulkhead slot became free within 250 ms");
+                });
+    }
+
+    @Test
+    void addInterceptors_shouldRecordWaitOnApplicationObservationRegistry_whenRegistryBeanPresent() {
+        var registry = ObservationRegistry.create();
+        var observations = RecordingObservationHandler.registeredOn(registry);
+        contextRunner.withBean(ObservationRegistry.class, () -> registry)
+                .withPropertyValues("supply.bulkhead.permits=1", "supply.bulkhead.max-wait=0ms")
+                .run(context -> {
+                    var bulkhead = registeredInterceptor(context.getBean(WebMvcConfigurer.class));
+
+                    bulkhead.preHandle(request("GET", "/products"), new MockHttpServletResponse(), HANDLER);
+
+                    assertThat(observations.stopped("supply.bulkhead.wait")).hasSize(1);
                 });
     }
 
