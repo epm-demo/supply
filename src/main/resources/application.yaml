@@ -76,6 +76,14 @@ management:
         otlp:
           endpoint: ${SUPPLY_TRACING_OTLP_ENDPOINT:}
 
+jdbc:
+  includes: CONNECTION, QUERY
+  datasource-proxy:
+    include-parameter-values: false
+  opentelemetry:
+    metrics:
+      enabled: false
+
 supply:
   security:
     issuer-uri: ${SUPPLY_JWT_ISSUER_URI:http://127.0.0.1:5000/us-east-1_supplylocal}
@@ -100,6 +108,8 @@ supply:
   bulkhead:
     permits: ${SUPPLY_BULKHEAD_PERMITS:8}
     max-wait: ${SUPPLY_BULKHEAD_MAX_WAIT:10s}
+  logging:
+    slow-request-threshold: ${SUPPLY_SLOW_REQUEST_THRESHOLD:1s}
 
 ---
 spring:

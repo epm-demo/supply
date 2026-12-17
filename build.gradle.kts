@@ -37,6 +37,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation("org.springframework.boot:spring-boot-starter-liquibase")
     implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
+    implementation("net.ttddyy.observation:datasource-micrometer-spring-boot:2.3.1")
+    implementation("net.ttddyy.observation:datasource-micrometer-opentelemetry:2.3.1")
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sns")
     implementation("software.amazon.awssdk:apache5-client")
