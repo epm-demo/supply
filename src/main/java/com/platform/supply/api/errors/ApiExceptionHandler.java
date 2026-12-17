@@ -1,6 +1,6 @@
 package com.platform.supply.api.errors;
 
-import com.platform.supply.api.bulkhead.ProductCallsBusyException;
+import com.platform.supply.api.bulkhead.BulkheadFullException;
 import com.platform.supply.entities.order.OrderNotPendingException;
 import com.platform.supply.logging.LogEvent;
 import com.platform.supply.service.exceptions.InvalidOrderDecisionException;
@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
-    private static final String PRODUCT_CALL_RETRY_AFTER_SECONDS = "5";
+    private static final String BULKHEAD_RETRY_AFTER_SECONDS = "5";
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ProblemDetail handleNotFound(ResourceNotFoundException exception) {
@@ -79,16 +79,16 @@ public class ApiExceptionHandler {
                 "The service is temporarily unavailable; retry later");
     }
 
-    @ExceptionHandler(ProductCallsBusyException.class)
-    public ResponseEntity<ProblemDetail> handleProductCallsBusy(ProductCallsBusyException exception) {
+    @ExceptionHandler(BulkheadFullException.class)
+    public ResponseEntity<ProblemDetail> handleBulkheadFull(BulkheadFullException exception) {
         log.atWarn()
-                .addKeyValue("event", LogEvent.PRODUCT_CALL_OVER_LIMIT)
+                .addKeyValue("event", LogEvent.BULKHEAD_FULL)
                 .addKeyValue("reason", exception.getMessage())
-                .log("Product call over the concurrency limit, request answered with 503");
+                .log("Call over the shared concurrency limit, request answered with 503");
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .header(HttpHeaders.RETRY_AFTER, PRODUCT_CALL_RETRY_AFTER_SECONDS)
+                .header(HttpHeaders.RETRY_AFTER, BULKHEAD_RETRY_AFTER_SECONDS)
                 .body(ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
-                        "Too many product calls are in progress; retry later"));
+                        "Too many calls are in progress; retry later"));
     }
 
     private static String constraintName(DataIntegrityViolationException exception) {

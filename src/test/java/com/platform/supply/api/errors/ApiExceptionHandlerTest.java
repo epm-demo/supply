@@ -3,7 +3,7 @@ package com.platform.supply.api.errors;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import ch.qos.logback.classic.Level;
-import com.platform.supply.api.bulkhead.ProductCallsBusyFixture;
+import com.platform.supply.api.bulkhead.BulkheadFullFixture;
 import com.platform.supply.fixture.LogCapture;
 import com.platform.supply.logging.LogEvent;
 import java.sql.SQLException;
@@ -67,37 +67,37 @@ class ApiExceptionHandlerTest {
     }
 
     @Test
-    void handleProductCallsBusy_shouldReturn503WithRetryAfterFiveSeconds_whenProductCallsOverLimit() {
-        var response = handler.handleProductCallsBusy(ProductCallsBusyFixture.overLimitAfter(MAX_WAIT));
+    void handleBulkheadFull_shouldReturn503WithRetryAfterFiveSeconds_whenBulkheadFull() {
+        var response = handler.handleBulkheadFull(BulkheadFullFixture.fullAfter(MAX_WAIT));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("5");
     }
 
     @Test
-    void handleProductCallsBusy_shouldReturnServiceUnavailableProblem_whenProductCallsOverLimit() {
-        var response = handler.handleProductCallsBusy(ProductCallsBusyFixture.overLimitAfter(MAX_WAIT));
+    void handleBulkheadFull_shouldReturnServiceUnavailableProblem_whenBulkheadFull() {
+        var response = handler.handleBulkheadFull(BulkheadFullFixture.fullAfter(MAX_WAIT));
 
         assertThat(response.getBody()).isNotNull()
                 .satisfies(problem -> {
                     assertThat(problem.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE.value());
                     assertThat(problem.getTitle()).isEqualTo("Service Unavailable");
-                    assertThat(problem.getDetail()).isEqualTo("Too many product calls are in progress; retry later");
+                    assertThat(problem.getDetail()).isEqualTo("Too many calls are in progress; retry later");
                 });
     }
 
     @Test
-    void handleProductCallsBusy_shouldLogOneWarnWithoutStackTrace_whenProductCallsOverLimit() {
+    void handleBulkheadFull_shouldLogOneWarnWithoutStackTrace_whenBulkheadFull() {
         try (var logs = LogCapture.of(ApiExceptionHandler.class)) {
-            handler.handleProductCallsBusy(ProductCallsBusyFixture.overLimitAfter(MAX_WAIT));
+            handler.handleBulkheadFull(BulkheadFullFixture.fullAfter(MAX_WAIT));
 
-            assertThat(logs.eventsNamed(LogEvent.PRODUCT_CALL_OVER_LIMIT.name()))
+            assertThat(logs.eventsNamed(LogEvent.BULKHEAD_FULL.name()))
                     .singleElement()
                     .satisfies(event -> {
                         assertThat(event.getLevel()).isEqualTo(Level.WARN);
                         assertThat(event.getThrowableProxy()).isNull();
                         assertThat(LogCapture.fields(event))
-                                .containsEntry("reason", "No product call slot became free within 10000 ms");
+                                .containsEntry("reason", "No bulkhead slot became free within 10000 ms");
                     });
         }
     }

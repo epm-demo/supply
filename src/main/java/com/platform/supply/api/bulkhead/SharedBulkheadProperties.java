@@ -7,5 +7,5 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 @Validated
-@ConfigurationProperties("supply.bulkhead.products")
-record ProductBulkheadProperties(@Positive int permits, @NotNull Duration maxWait) {}
+@ConfigurationProperties("supply.bulkhead")
+record SharedBulkheadProperties(@Positive int permits, @NotNull Duration maxWait) {}

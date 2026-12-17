@@ -7,15 +7,16 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @Configuration
 @RequiredArgsConstructor
-class ProductBulkheadConfig implements WebMvcConfigurer {
+class SharedBulkheadConfig implements WebMvcConfigurer {
 
-    private static final String[] PRODUCT_PATHS = {"/products", "/products/**"};
+    private static final String[] UNLIMITED_PATHS = {"/orders", "/orders/**", "/error", "/actuator/**"};
 
-    private final ProductBulkheadProperties properties;
+    private final SharedBulkheadProperties properties;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(new ProductCallBulkhead(properties.permits(), properties.maxWait()))
-                .addPathPatterns(PRODUCT_PATHS);
+        registry.addInterceptor(new SharedBulkhead(properties.permits(), properties.maxWait()))
+                .addPathPatterns("/**")
+                .excludePathPatterns(UNLIMITED_PATHS);
     }
 }
