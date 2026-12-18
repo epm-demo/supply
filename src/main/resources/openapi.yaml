@@ -431,6 +431,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
   /orders/{id}:
     parameters:
       - name: id
@@ -454,6 +456,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceBusy'
     patch:
       tags: [Orders]
       operationId: updateOrderStatus
@@ -518,7 +522,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     ServiceBusy:
-      description: Too many calls other than order calls are in progress on this instance; retry after the number of seconds in `Retry-After`
+      description: Too many calls other than order writes are in progress on this instance; retry after the number of seconds in `Retry-After`
       headers:
         Retry-After:
           schema:

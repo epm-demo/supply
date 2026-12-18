@@ -50,10 +50,25 @@ class OpenApiServiceBusyContractTest {
     }
 
     @Test
-    void spec_shouldNotDeclare503_onOrderOperations() {
-        var orderOperations = operations(true);
+    void spec_shouldDeclareServiceBusy503_onEveryOrderRead() {
+        var orderReads = operations(true).stream()
+                .filter(operation -> operation.name().startsWith("GET "))
+                .toList();
 
-        assertThat(orderOperations).isNotEmpty()
+        assertThat(orderReads).extracting(Operation::name)
+                .containsExactlyInAnyOrder("GET /orders", "GET /orders/{id}");
+        assertThat(orderReads).allSatisfy(operation -> assertThat(operation.serviceBusyRef())
+                .as("503 of %s", operation.name())
+                .isEqualTo(SERVICE_BUSY_REF));
+    }
+
+    @Test
+    void spec_shouldNotDeclare503_onOrderWrites() {
+        var orderWrites = operations(true).stream()
+                .filter(operation -> !operation.name().startsWith("GET "))
+                .toList();
+
+        assertThat(orderWrites).isNotEmpty()
                 .allSatisfy(operation -> assertThat(operation.serviceBusyRef())
                         .as("503 of %s", operation.name())
                         .isNull());

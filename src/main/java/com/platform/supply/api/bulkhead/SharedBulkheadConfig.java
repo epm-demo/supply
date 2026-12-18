@@ -11,7 +11,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @RequiredArgsConstructor
 class SharedBulkheadConfig implements WebMvcConfigurer {
 
-    private static final String[] UNLIMITED_PATHS = {"/orders", "/orders/**", "/error", "/actuator/**"};
+    private static final String[] ORDER_PATHS = {"/orders", "/orders/**"};
+    private static final String[] UNLIMITED_PATHS = {"/error", "/actuator/**"};
 
     private final SharedBulkheadProperties properties;
     private final ObjectProvider<ObservationRegistry> observationRegistry;
@@ -22,6 +23,9 @@ class SharedBulkheadConfig implements WebMvcConfigurer {
                 observationRegistry.getIfAvailable(() -> ObservationRegistry.NOOP));
         registry.addInterceptor(bulkhead)
                 .addPathPatterns("/**")
+                .excludePathPatterns(ORDER_PATHS)
                 .excludePathPatterns(UNLIMITED_PATHS);
+        registry.addInterceptor(new ReadRequestsOnly(bulkhead))
+                .addPathPatterns(ORDER_PATHS);
     }
 }

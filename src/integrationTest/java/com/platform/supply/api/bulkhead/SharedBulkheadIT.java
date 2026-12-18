@@ -118,18 +118,29 @@ class SharedBulkheadIT extends IntegrationTest {
     }
 
     @Test
-    void listOrders_shouldReturn200_whenAllPermitsHeld() throws InterruptedException {
+    void listOrders_shouldReturn503WithRetryAfter_whenAllPermitsHeld() throws InterruptedException {
         holdAllPermits();
 
         var result = get("/orders");
 
-        assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(result).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(result).headers().hasValue(HttpHeaders.RETRY_AFTER, "5");
     }
 
     @Test
-    void getOrder_shouldReturn200_whenAllPermitsHeld() throws InterruptedException {
+    void getOrder_shouldReturn503WithRetryAfter_whenAllPermitsHeld() throws InterruptedException {
         var orderId = insertPendingOrder();
         holdAllPermits();
+
+        var result = get("/orders/{id}", orderId);
+
+        assertThat(result).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(result).headers().hasValue(HttpHeaders.RETRY_AFTER, "5");
+    }
+
+    @Test
+    void getOrder_shouldReturn200_whenPermitsFree() {
+        var orderId = insertPendingOrder();
 
         var result = get("/orders/{id}", orderId);
 

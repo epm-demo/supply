@@ -1,6 +1,7 @@
 package com.platform.supply.api.bulkhead;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.platform.supply.fixture.RecordingObservationHandler;
@@ -139,31 +140,77 @@ class SharedBulkheadConfigTest {
             "GET, /reports",
             "POST, /suppliers/1/contracts",
             "GET, /orders-archive",
-            "GET, /ordersheet"
+            "GET, /ordersheet",
+            "GET, /orders",
+            "GET, /orders/1",
+            "HEAD, /orders",
+            "HEAD, /orders/1"
     })
-    void addInterceptors_shouldLimitPath_whenPathIsNotOrderErrorOrActuator(String method, String path) {
+    void addInterceptors_shouldRejectRequest_whenAllPermitsHeldAndRequestIsNotOrderWriteErrorOrActuator(
+            String method, String path) {
         contextRunner.withPropertyValues("supply.bulkhead.permits=1",
                 "supply.bulkhead.max-wait=0ms")
-                .run(context -> assertThat(registeredMapping(context.getBean(WebMvcConfigurer.class))
-                        .matches(parsedRequest(method, path))).isTrue());
+                .run(context -> {
+                    var interceptors = registeredMappings(context.getBean(WebMvcConfigurer.class));
+                    preHandleMatching(interceptors, parsedRequest("GET", "/products"));
+
+                    assertThatThrownBy(() -> preHandleMatching(interceptors, parsedRequest(method, path)))
+                            .isInstanceOf(BulkheadFullException.class);
+                });
     }
 
     @ParameterizedTest
     @CsvSource({
-            "GET, /orders",
-            "GET, /orders/1",
             "PATCH, /orders/1",
+            "POST, /orders",
+            "PUT, /orders/1",
+            "POST, /orders/1/accept",
+            "POST, /orders/1/reject",
+            "DELETE, /orders/1",
             "GET, /error",
             "GET, /actuator",
             "GET, /actuator/health",
             "GET, /actuator/health/liveness",
             "GET, /actuator/health/readiness"
     })
-    void addInterceptors_shouldNotLimitPath_whenPathIsOrderErrorOrActuator(String method, String path) {
+    void addInterceptors_shouldAdmitRequest_whenAllPermitsHeldAndRequestIsOrderWriteErrorOrActuator(
+            String method, String path) {
         contextRunner.withPropertyValues("supply.bulkhead.permits=1",
                 "supply.bulkhead.max-wait=0ms")
-                .run(context -> assertThat(registeredMapping(context.getBean(WebMvcConfigurer.class))
-                        .matches(parsedRequest(method, path))).isFalse());
+                .run(context -> {
+                    var interceptors = registeredMappings(context.getBean(WebMvcConfigurer.class));
+                    preHandleMatching(interceptors, parsedRequest("GET", "/products"));
+
+                    assertThatCode(() -> preHandleMatching(interceptors, parsedRequest(method, path)))
+                            .doesNotThrowAnyException();
+                });
+    }
+
+    @Test
+    void addInterceptors_shouldFreePermitForNextCall_whenOrderReadCompletes() {
+        contextRunner.withPropertyValues("supply.bulkhead.permits=1",
+                "supply.bulkhead.max-wait=0ms")
+                .run(context -> {
+                    var interceptors = registeredMappings(context.getBean(WebMvcConfigurer.class));
+                    completeMatching(interceptors, parsedRequest("GET", "/orders"));
+
+                    assertThatCode(() -> preHandleMatching(interceptors, parsedRequest("GET", "/products")))
+                            .doesNotThrowAnyException();
+                });
+    }
+
+    @Test
+    void addInterceptors_shouldNotAddPermit_whenOrderWriteCompletes() {
+        contextRunner.withPropertyValues("supply.bulkhead.permits=1",
+                "supply.bulkhead.max-wait=0ms")
+                .run(context -> {
+                    var interceptors = registeredMappings(context.getBean(WebMvcConfigurer.class));
+                    completeMatching(interceptors, parsedRequest("PATCH", "/orders/1"));
+                    preHandleMatching(interceptors, parsedRequest("GET", "/products"));
+
+                    assertThatThrownBy(() -> preHandleMatching(interceptors, parsedRequest("GET", "/products")))
+                            .isInstanceOf(BulkheadFullException.class);
+                });
     }
 
     @Test
@@ -177,14 +224,37 @@ class SharedBulkheadConfigTest {
         return new SystemEnvironmentPropertySource("testEnvironment", variables);
     }
 
-    private static MappedInterceptor registeredMapping(WebMvcConfigurer configurer) {
+    private static List<MappedInterceptor> registeredMappings(WebMvcConfigurer configurer) {
         var registry = new ExposedInterceptorRegistry();
         configurer.addInterceptors(registry);
         return registry.interceptors()
                 .stream()
                 .map(MappedInterceptor.class::cast)
-                .findFirst()
-                .orElseThrow();
+                .toList();
+    }
+
+    private static MappedInterceptor registeredMapping(WebMvcConfigurer configurer) {
+        return registeredMappings(configurer).getFirst();
+    }
+
+    private static void preHandleMatching(List<MappedInterceptor> interceptors, MockHttpServletRequest request)
+            throws Exception {
+        for (var interceptor : matching(interceptors, request)) {
+            interceptor.preHandle(request, new MockHttpServletResponse(), HANDLER);
+        }
+    }
+
+    private static void completeMatching(List<MappedInterceptor> interceptors, MockHttpServletRequest request)
+            throws Exception {
+        preHandleMatching(interceptors, request);
+        for (var interceptor : matching(interceptors, request)) {
+            interceptor.afterCompletion(request, new MockHttpServletResponse(), HANDLER, null);
+        }
+    }
+
+    private static List<MappedInterceptor> matching(List<MappedInterceptor> interceptors,
+            MockHttpServletRequest request) {
+        return interceptors.stream().filter(interceptor -> interceptor.matches(request)).toList();
     }
 
     private static SharedBulkhead registeredInterceptor(WebMvcConfigurer configurer) {
