@@ -59,7 +59,7 @@ resource "aws_apigatewayv2_authorizer" "service" {
 
   jwt_configuration {
     issuer   = local.foundation["cognito/erp/issuer"]
-    audience = [aws_cognito_user_pool_client.erp.id]
+    audience = [aws_cognito_user_pool_client.erp.id, aws_cognito_user_pool_client.erp_machine.id]
   }
 }
 
