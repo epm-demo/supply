@@ -59,7 +59,7 @@ resource "aws_apigatewayv2_authorizer" "service" {
 
   jwt_configuration {
     issuer   = local.foundation["cognito/erp/issuer"]
-    audience = [aws_cognito_user_pool_client.erp.id, aws_cognito_user_pool_client.erp_machine.id]
+    audience = [aws_cognito_user_pool_client.erp_machine.id]
   }
 }
 
@@ -69,4 +69,6 @@ resource "aws_apigatewayv2_route" "service" {
   target             = "integrations/${aws_apigatewayv2_integration.service.id}"
   authorization_type = "JWT"
   authorizer_id      = aws_apigatewayv2_authorizer.service.id
+
+  authorization_scopes = tolist(aws_cognito_resource_server.supply.scope_identifiers)
 }
