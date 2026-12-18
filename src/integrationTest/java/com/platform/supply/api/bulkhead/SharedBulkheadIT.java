@@ -1,12 +1,14 @@
 package com.platform.supply.api.bulkhead;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
 import com.platform.supply.service.product.ProductService;
 import com.platform.supply.support.DatabaseFixture.OrderRow;
 import com.platform.supply.support.IntegrationTest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +41,7 @@ class SharedBulkheadIT extends IntegrationTest {
 
     private static final long HOLD_TIMEOUT_SECONDS = 10;
     private static final String UNKNOWN_FAMILY_PATH = "/warehouses";
+    private static final Duration READINESS_TIMEOUT = Duration.ofSeconds(10);
 
     @MockitoSpyBean
     private ProductService productService;
@@ -167,12 +170,12 @@ class SharedBulkheadIT extends IntegrationTest {
     }
 
     @Test
-    void actuatorHealth_shouldBypassBulkhead_whenAllPermitsHeld() throws InterruptedException {
+    void readiness_shouldBypassBulkhead_whenAllPermitsHeld() throws InterruptedException {
         holdAllPermits();
 
-        var result = get("/actuator/health");
-
-        assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
+        await().atMost(READINESS_TIMEOUT)
+                .untilAsserted(() -> assertThat(mvc.get().uri("/actuator/health/readiness").exchange())
+                        .hasStatus(HttpStatus.OK));
     }
 
     @Test

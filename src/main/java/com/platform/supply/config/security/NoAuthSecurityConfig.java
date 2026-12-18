@@ -22,7 +22,7 @@ public class NoAuthSecurityConfig {
                 .log("Access token validation is OFF and every request is permitted");
         return http.csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+                .authorizeHttpRequests(requests -> ActuatorAccess.onlyReadinessOpen(requests).anyRequest().permitAll())
                 .build();
     }
 }
