@@ -2,13 +2,16 @@ package com.platform.supply.tracing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.platform.supply.support.DatabaseFixture.OrderRow;
 import com.platform.supply.support.IntegrationTest;
 import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.sdk.trace.data.EventData;
 import io.opentelemetry.sdk.trace.data.SpanData;
+import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -131,11 +134,31 @@ class JdbcTracingIT extends IntegrationTest {
     }
 
     @Test
-    void listOrders_shouldRecordNoBulkheadWaitSpan_whenOrdersBypassBulkhead() {
+    void listOrders_shouldRecordOneAcquiredBulkheadWaitSpan_whenPermitFree() {
         var result = traced(mvc.get().uri("/orders")).exchange();
 
         assertThat(result).hasStatus(HttpStatus.OK);
+        assertThat(spansNamed("bulkhead wait")).singleElement()
+                .satisfies(span -> assertThat(span.getAttributes().get(BULKHEAD_ACQUIRED)).isEqualTo("true"));
+    }
+
+    @Test
+    void patchOrder_shouldRecordNoBulkheadWaitSpan_whenOrderWriteBypassesBulkhead() {
+        var orderId = insertPendingOrder();
+
+        var result = traced(mvc.patch().uri("/orders/{id}", orderId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(jsonMapper.writeValueAsString(Map.of("status", "ACCEPTED")))
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.OK);
         assertThat(spansNamed("bulkhead wait")).isEmpty();
+    }
+
+    private UUID insertPendingOrder() {
+        var productId = database.insertProduct("SKU-ORDER-WRITE");
+        var clientId = database.insertClient("CL-ORDER-WRITE", database.insertPriceType("PT-ORDER-WRITE"));
+        return database.insertOrder(new OrderRow("SF-ORDER-WRITE", clientId, productId, "PENDING", Instant.now()));
     }
 
     private MvcTestResult createSecretProduct() {
