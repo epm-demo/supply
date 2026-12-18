@@ -9,8 +9,8 @@ locals {
     SERVER_SERVLET_CONTEXT_PATH   = local.context_path
     SUPPLY_DB_URL                 = local.database_url
     SUPPLY_DB_MAX_POOL_SIZE       = "13"
+    SUPPLY_DB_MIN_IDLE            = "13"
     SUPPLY_BULKHEAD_PERMITS       = "7"
-    SUPPLY_BULKHEAD_MAX_WAIT      = "15s"
     SUPPLY_AWS_ENDPOINT           = ""
     SUPPLY_AWS_REGION             = data.aws_region.current.region
     SUPPLY_AWS_ACCESS_KEY_ID      = ""
