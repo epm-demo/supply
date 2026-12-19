@@ -9,7 +9,7 @@ resource "aws_appautoscaling_target" "service" {
   scalable_dimension = "ecs:service:DesiredCount"
   resource_id        = "service/${local.foundation["ecs/cluster-name"]}/${aws_ecs_service.service.name}"
   min_capacity       = 2
-  max_capacity       = 3
+  max_capacity       = 4
 
   tags = {
     Service = "supply"
